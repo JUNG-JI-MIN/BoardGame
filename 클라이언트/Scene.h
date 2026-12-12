@@ -10,7 +10,7 @@ enum class ScenePointer { Move, Leave, Click };
 class TableFocus final {
 public:
     TableFocus(std::span<const lobby::Player> players, lobby::PlayerId self, RoomCamera entry, float tableHeight,
-               float tableClearance = 1.34f);
+               float tableClearance = 1.34f, bool startAtTable = false);
 
     void Update(float seconds);
     std::optional<lobby::C2S_TableLook> LookAtPlayer(std::size_t seat);
@@ -60,9 +60,12 @@ public:
     virtual bool CanReturnToLobby() const { return false; }
     virtual bool ApplyOmokState(const lobby::S2C_OmokState&) { return false; }
     virtual bool ApplyChessState(const lobby::S2C_ChessState&) { return false; }
+    virtual bool ApplyHalliGalliState(const lobby::S2C_HalliGalliState&) { return false; }
+    virtual bool ApplyHalliGalliRejection(const lobby::S2C_HalliGalliRejected&) { return false; }
     virtual void ApplyTableLook(const lobby::S2C_PlayerLook&) {}
     virtual void ApplyDefeat(lobby::PlayerId) {}
     virtual std::optional<lobby::Request> Pointer(ScenePointer, POINT, const RoomRenderer&) { return std::nullopt; }
+    virtual std::optional<lobby::Request> KeyDown(WPARAM) { return std::nullopt; }
     virtual bool NeedsPromotion() const { return false; }
     virtual std::optional<lobby::Request> Promote(char) { return std::nullopt; }
     virtual void OnRejection() {}
@@ -70,5 +73,6 @@ public:
 protected:
     bool DrawWorld(RoomRenderer& renderer, const LobbyView& room, const RoomCamera& camera,
                    std::optional<lobby::Game> game = {}, bool preview = false, RoomDrawLists objects = {},
-                   int hiddenSeat = -1, std::span<const RoomHeadPose> poses = {}, bool showPlayerLinks = false) const;
+                   int hiddenSeat = -1, std::span<const RoomHeadPose> poses = {}, bool showPlayerLinks = false,
+                   std::span<const RoomWorldLabel> labels = {}, std::optional<RoomKeyHint> keyHint = {}) const;
 };

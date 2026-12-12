@@ -27,7 +27,12 @@ inline constexpr std::uint8_t AllOmokRestrictions = NoDoubleThree | NoDoubleFour
 enum class Stone : std::uint8_t { Empty, Black, White };
 using OmokBoard = std::array<Stone, OmokSize * OmokSize>;
 
-enum class Game : std::uint8_t { Omok = 1, Chess = 2 };
+enum class Game : std::uint8_t { Omok = 1, Chess = 2, HalliGalli = 4 };
+
+constexpr bool IsPlayingSeat(Game game, std::size_t seat)
+{
+    return seat < (game == Game::HalliGalli ? MaxRoomSeats : DuelSeats);
+}
 struct RoomSettings {
     Game game = Game::Omok;
     std::uint8_t capacity = DuelSeats;
@@ -39,8 +44,10 @@ enum class ChessResult : std::uint8_t {
 enum class PacketType : std::uint8_t {
     CreateRoom = 1, JoinRoom = 2, LeaveRoom = 3, SendChat = 4,
     ConfigureRoom = 5, StartGame = 6, PlaceStone = 7, ReturnToLobby = 8, TableLook = 9, ChessMove = 10,
+    HalliGalliAction = 30,
     RoomState = 101, LeftRoom = 102, Chat = 103, Error = 104, RoomClosed = 105, OmokState = 106,
-    PlayerLook = 107, ChessState = 108, PlayerDefeated = 109
+    PlayerLook = 107, ChessState = 108, PlayerDefeated = 109,
+    HalliGalliState = 130, HalliGalliRejected = 131
 };
 enum class Error : std::uint8_t {
     InvalidPacket = 1, InvalidName, AlreadyInRoom, RoomNotFound,
@@ -54,6 +61,15 @@ struct Player {
     std::string name;
 };
 
+inline bool HasEnoughPlayers(Game game, const std::array<Player, MaxRoomSeats>& seats)
+{
+    std::size_t players = 0;
+    for (std::size_t seat = 0; seat < seats.size(); ++seat) {
+        if (IsPlayingSeat(game, seat) && seats[seat].id != 0 && ++players == DuelSeats) return true;
+    }
+    return false;
+}
+
 struct C2S_CreateRoom { RoomSettings settings; std::string name; };
 struct C2S_JoinRoom { RoomCode code; std::string name; };
 struct C2S_LeaveRoom {};
@@ -64,9 +80,14 @@ struct C2S_PlaceStone { std::uint8_t x, z; };
 struct C2S_ReturnToLobby {};
 struct C2S_TableLook { PlayerId target; }; // Zero means the table.
 struct C2S_ChessMove { std::string uci; };
+enum class HalliGalliAction : std::uint8_t { Flip, Ring };
+struct C2S_HalliGalliAction {
+    std::uint32_t matchId, revision;
+    HalliGalliAction action;
+};
 using Request = std::variant<C2S_CreateRoom, C2S_JoinRoom, C2S_LeaveRoom, C2S_Chat,
                              C2S_ConfigureRoom, C2S_StartGame, C2S_PlaceStone, C2S_ReturnToLobby, C2S_TableLook,
-                             C2S_ChessMove>;
+                             C2S_ChessMove, C2S_HalliGalliAction>;
 
 // A zero player ID marks an empty seat. Seated players retain their seat on updates.
 struct S2C_RoomState {
@@ -98,8 +119,41 @@ struct S2C_ChessState {
     std::string lastMove;
     ChessResult result = ChessResult::Playing;
 };
+inline constexpr std::uint8_t HalliGalliNoSeat = 255;
+inline constexpr std::uint8_t HalliGalliDeckSize = 40;
+inline constexpr int HalliGalliMaxCards = HalliGalliDeckSize * MaxRoomSeats;
+inline constexpr std::uint8_t HalliGalliMaxAmount = 5;
+static_assert(HalliGalliMaxCards <= UINT8_MAX);
+inline constexpr std::uint8_t HalliGalliTarget = 5;
+enum class HalliGalliFruit : std::uint8_t { None, Watermelon, Banana, Grape, Starfruit };
+inline constexpr auto HalliGalliFruitCount = static_cast<std::uint8_t>(HalliGalliFruit::Starfruit);
+struct HalliGalliCard {
+    HalliGalliFruit fruit = HalliGalliFruit::None;
+    std::uint8_t amount = 0;
+};
+struct HalliGalliPlayer {
+    PlayerId id = 0;
+    std::uint8_t remaining = 0, pileSize = 0;
+    HalliGalliCard face;
+
+    bool CanPlay() const { return id != 0 && remaining != 0; }
+};
+struct S2C_HalliGalliState {
+    std::uint32_t matchId = 0, revision = 0, round = 1;
+    std::array<HalliGalliPlayer, MaxRoomSeats> seats{};
+    std::uint8_t turn = HalliGalliNoSeat, winner = HalliGalliNoSeat;
+    std::uint8_t actor = HalliGalliNoSeat, ringer = HalliGalliNoSeat;
+    HalliGalliAction lastAction = HalliGalliAction::Flip;
+    bool bellOpen = false, correctRing = false;
+};
+enum class HalliGalliRejection : std::uint8_t { NoMatch, Inactive, WrongTurn, Stale, BellClosed };
+struct S2C_HalliGalliRejected {
+    std::uint32_t matchId, revision;
+    HalliGalliRejection reason;
+};
 using Reply = std::variant<S2C_RoomState, S2C_LeftRoom, S2C_RoomClosed, S2C_Chat, S2C_Error, S2C_OmokState,
-                           S2C_PlayerLook, S2C_ChessState, S2C_PlayerDefeated>;
+                           S2C_PlayerLook, S2C_ChessState, S2C_PlayerDefeated,
+                           S2C_HalliGalliState, S2C_HalliGalliRejected>;
 
 // The TCP layer adds a two-byte big-endian payload length. Each payload starts
 // with its packet type. IDs/codes are big-endian and text is length-prefixed UTF-8.

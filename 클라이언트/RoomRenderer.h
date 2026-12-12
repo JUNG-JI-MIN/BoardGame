@@ -10,6 +10,8 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
+#include <string_view>
 
 class LobbyView;
 
@@ -24,6 +26,19 @@ struct RoomCamera {
 struct RoomHeadPose {
     float pitch = 0;
     float yaw = 0;
+};
+
+struct RoomWorldLabel {
+    DirectX::XMFLOAT3 anchor;
+    std::wstring text;
+    float width;
+    bool highlighted = false;
+};
+
+struct RoomKeyHint {
+    std::wstring_view icon;
+    std::wstring_view key;
+    bool enabled;
 };
 
 struct RoomWorld {
@@ -45,7 +60,8 @@ public:
     void SetPipeline(RoomPass pass);
     void Draw(const Object& object);
     void Draw(const RoomObject& object);
-    bool EndFrame(const LobbyView& lobby, int hiddenSeat, bool showPlayerLinks);
+    bool EndFrame(const LobbyView& lobby, int hiddenSeat, bool showPlayerLinks,
+                  std::span<const RoomWorldLabel> labels = {}, std::optional<RoomKeyHint> keyHint = {});
     RoomCamera Camera() const;
     std::optional<DirectX::XMFLOAT3> PointOnPlane(POINT point, float height) const;
     std::optional<std::size_t> PlayerAt(POINT point) const;

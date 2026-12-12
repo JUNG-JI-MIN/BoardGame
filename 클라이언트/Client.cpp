@@ -1,6 +1,7 @@
 #include "ClientNetwork.h"
 #include "ClientOptions.h"
 #include "ChessScene.h"
+#include "HalliGalliScene.h"
 #include "LobbyScene.h"
 #include "LobbyServer.h"
 #include "OmokScene.h"
@@ -135,10 +136,20 @@ public:
         }
     }
 
-    bool HandleChatEnter(const MSG& message)
+    bool HandleKeyboard(const MSG& message)
     {
-        if (message.hwnd == Control(ChatInput) && message.message == WM_KEYDOWN && message.wParam == VK_RETURN) {
+        if (message.message != WM_KEYDOWN) return false;
+        if (message.hwnd == Control(ChatInput) && message.wParam == VK_RETURN) {
             SendMessageToRoom();
+            return true;
+        }
+
+        const auto* state = room_.Room();
+        const bool repeat = (message.lParam & (1L << 30)) != 0;
+        if (message.hwnd != viewport_ || !state || !state->playing || busy_ || pendingScene_ || repeat) return false;
+        if (const auto request = scene_->KeyDown(message.wParam)) {
+            SendSceneRequest(*request);
+            frameDirty_ = true;
             return true;
         }
         return false;
@@ -187,11 +198,13 @@ private:
                 InvalidateRect(window_, nullptr, FALSE);
             }
             return 0;
-        case WM_SETFOCUS:
-            if (const HWND target = Control(room_.Room() ? ChatInput : CreateRoom); target && !busy_) {
-                SetFocus(target);
-            }
+        case WM_SETFOCUS: {
+            const auto* state = room_.Room();
+            const bool halliGalli = state && state->playing && state->game == lobby::Game::HalliGalli;
+            const HWND target = halliGalli ? viewport_ : Control(state ? ChatInput : CreateRoom);
+            if (target && !busy_) SetFocus(target);
             return 0;
+        }
         case WM_COMMAND:
             if (lParam != 0 && HIWORD(wParam) == BN_CLICKED) {
                 HandleButton(LOWORD(wParam));
@@ -421,10 +434,10 @@ private:
         ShowWindow(Control(RoomSettings), host && waiting ? SW_SHOW : SW_HIDE);
         EnableWindow(Control(RoomSettings), host && waiting && !busy_ && !pendingSettings_ && !pendingScene_);
         const bool returnToLobby = scene_->CanReturnToLobby();
-        const bool hasOpponent = state && state->seats[1].id != 0;
+        const bool canStart = state && lobby::HasEnoughPlayers(state->game, state->seats);
         SetWindowTextW(Control(StartGame), returnToLobby ? L"대기실로" : L"게임 시작");
         ShowWindow(Control(StartGame), host && (waiting || returnToLobby) ? SW_SHOW : SW_HIDE);
-        EnableWindow(Control(StartGame), hasOpponent && !busy_ && !pendingSettings_ && !pendingScene_);
+        EnableWindow(Control(StartGame), (returnToLobby || canStart) && !busy_ && !pendingSettings_ && !pendingScene_);
         const bool promote = scene_->NeedsPromotion();
         for (int index = PromoteQueen; index <= PromoteKnight; ++index) {
             ShowWindow(Control(static_cast<ControlId>(index)), promote ? SW_SHOW : SW_HIDE);
@@ -581,7 +594,10 @@ private:
         switch (message) {
         case WM_MOUSEMOVE: action = ScenePointer::Move; break;
         case WM_MOUSELEAVE: action = ScenePointer::Leave; break;
-        case WM_LBUTTONDOWN: action = ScenePointer::Click; break;
+        case WM_LBUTTONDOWN:
+            if (state->game == lobby::Game::HalliGalli) SetFocus(viewport_);
+            action = ScenePointer::Click;
+            break;
         default: return;
         }
         if (action != ScenePointer::Click && !scene_->TracksPointer()) return;
@@ -597,7 +613,8 @@ private:
 
     void SendSceneRequest(const lobby::Request& request)
     {
-        const bool committing = std::holds_alternative<lobby::C2S_PlaceStone>(request) ||
+        const bool halliGalli = std::holds_alternative<lobby::C2S_HalliGalliAction>(request);
+        const bool committing = halliGalli || std::holds_alternative<lobby::C2S_PlaceStone>(request) ||
                                 std::holds_alternative<lobby::C2S_ChessMove>(request);
         if (network_.Send(request)) {
             if (committing) {
@@ -605,7 +622,7 @@ private:
             }
         } else if (committing) {
             scene_->OnRejection();
-            Status(L"수를 전송하지 못했습니다.");
+            Status(halliGalli ? L"행동 요청을 보내지 못했습니다." : L"수를 전송하지 못했습니다.");
         }
     }
 
@@ -677,6 +694,25 @@ private:
         return ApplyGameState<ChessScene>(lobby::Game::Chess, state, &Scene::ApplyChessState);
     }
 
+    bool Apply(const lobby::S2C_HalliGalliState& state)
+    {
+        return ApplyGameState<HalliGalliScene>(lobby::Game::HalliGalli, state, &Scene::ApplyHalliGalliState);
+    }
+
+    bool Apply(const lobby::S2C_HalliGalliRejected& rejection)
+    {
+        using enum lobby::HalliGalliRejection;
+        if (!scene_->ApplyHalliGalliRejection(rejection)) return true;
+        switch (rejection.reason) {
+        case NoMatch: Status(L"진행 중인 게임이 없습니다."); break;
+        case Inactive: Status(L"플레이 중인 참가자만 행동할 수 있습니다."); break;
+        case WrongTurn: Status(L"내 차례에 카드 더미를 클릭해 주세요."); break;
+        case Stale: Status(L"공개 카드 또는 종의 판정이 갱신되었습니다."); break;
+        case BellClosed: Status(L"다음 카드가 공개되면 종을 칠 수 있습니다."); break;
+        }
+        return true;
+    }
+
     template<class GameScene, class State>
     bool ApplyGameState(lobby::Game game, const State& state, bool (Scene::*apply)(const State&))
     {
@@ -692,6 +728,7 @@ private:
             }
             scene_ = std::move(next);
             pendingScene_ = false;
+            if (game == lobby::Game::HalliGalli && GetActiveWindow() == window_) SetFocus(viewport_);
         }
         UpdateControls();
         InvalidateRect(window_, nullptr, FALSE);
@@ -834,7 +871,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
         for (;;) {
             for (int count = 0; count < 64 && PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE); ++count) {
                 if (message.message == WM_QUIT) return static_cast<int>(message.wParam);
-                if (!client.HandleChatEnter(message) && !IsDialogMessageW(window, &message)) {
+                if (!client.HandleKeyboard(message) && !IsDialogMessageW(window, &message)) {
                     TranslateMessage(&message);
                     DispatchMessageW(&message);
                 }

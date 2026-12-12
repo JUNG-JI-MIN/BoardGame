@@ -2,6 +2,7 @@
 
 #include "LobbyPackets.h"
 #include "../클라이언트/ChessScene.h"
+#include "../클라이언트/HalliGalliScene.h"
 #include "../클라이언트/OmokScene.h"
 
 #include <functional>
@@ -26,7 +27,7 @@ private:
         std::array<lobby::Player, lobby::MaxRoomSeats> seats;
         std::uint8_t rules = lobby::AllOmokRestrictions;
         std::uint8_t capacity = lobby::DuelSeats;
-        std::variant<std::monostate, omok::Match, chess_game::Match> match;
+        std::variant<std::monostate, omok::Match, chess_game::Match, halli_galli::Match> match;
 
         bool HasMatch() const { return !std::holds_alternative<std::monostate>(match); }
     };
@@ -40,6 +41,7 @@ private:
     void Start(lobby::PlayerId id);
     void Place(lobby::PlayerId id, lobby::C2S_PlaceStone packet);
     void Move(lobby::PlayerId id, const lobby::C2S_ChessMove& packet);
+    void PlayHalliGalli(lobby::PlayerId id, const lobby::C2S_HalliGalliAction& packet);
     void Look(lobby::PlayerId id, lobby::C2S_TableLook packet);
     void ReturnToLobby(lobby::PlayerId id);
     Room* HostRoom(lobby::PlayerId id);
@@ -50,6 +52,7 @@ private:
     ServerLog& log_;
     SendReply send_;
     bool roomCreated_ = false;
+    std::uint32_t nextHalliGalliMatchId_ = 1;
     std::mt19937 random_{std::random_device{}()};
     std::unordered_map<lobby::RoomCode, Room> rooms_;
 };

@@ -29,7 +29,7 @@ RoomCamera InterpolateCamera(const RoomCamera& from, const RoomCamera& to, const
 }
 
 TableFocus::TableFocus(std::span<const lobby::Player> players, lobby::PlayerId self, RoomCamera entry,
-                       float tableHeight, float tableClearance)
+                       float tableHeight, float tableClearance, bool startAtTable)
     : tabletop_(tableHeight), tableClearance_(tableClearance), from_(entry), camera_(entry)
 {
     for (const auto& player : players) {
@@ -42,7 +42,7 @@ TableFocus::TableFocus(std::span<const lobby::Player> players, lobby::PlayerId s
         const auto other = std::find_if(players_.begin(), players_.end(), [&](lobby::PlayerId id) {
             return id != 0 && id != players_[index];
         });
-        const auto target = other == players_.end() ? 0 : *other;
+        const auto target = startAtTable || other == players_.end() ? 0 : *other;
         SetGaze(index, target);
         if (index == seat_) target_ = target;
     }
@@ -155,7 +155,8 @@ void TableFocus::Update(float seconds)
 
 bool Scene::DrawWorld(RoomRenderer& renderer, const LobbyView& room, const RoomCamera& camera,
                       std::optional<lobby::Game> game, bool preview, RoomDrawLists objects,
-                      int hiddenSeat, std::span<const RoomHeadPose> poses, bool showPlayerLinks) const
+                      int hiddenSeat, std::span<const RoomHeadPose> poses, bool showPlayerLinks,
+                      std::span<const RoomWorldLabel> labels, std::optional<RoomKeyHint> keyHint) const
 {
     const auto* state = room.Room();
     const auto world = renderer.World(state ? state->capacity : lobby::DuelSeats, game, preview);
@@ -185,5 +186,5 @@ bool Scene::DrawWorld(RoomRenderer& renderer, const LobbyView& room, const RoomC
             }
         }
     }
-    return renderer.EndFrame(room, hiddenSeat, showPlayerLinks);
+    return renderer.EndFrame(room, hiddenSeat, showPlayerLinks, labels, keyHint);
 }

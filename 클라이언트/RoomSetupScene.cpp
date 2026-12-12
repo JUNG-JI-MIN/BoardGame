@@ -7,20 +7,21 @@
 #include <windowsx.h>
 
 namespace {
-constexpr LONG Width = 630;
+constexpr LONG Width = 882;
 constexpr LONG Height = 467;
 constexpr wchar_t ClassName[] = L"BoardGameRoomSetup";
-constexpr std::array Modes{lobby::Game::Omok, lobby::Game::Chess};
+constexpr std::array Modes{lobby::Game::Omok, lobby::Game::Chess, lobby::Game::HalliGalli};
+constexpr std::array ModeNames{L"오목", L"체스", L"할리갈리"};
 constexpr std::array Rules{lobby::NoDoubleThree, lobby::NoDoubleFour, lobby::NoOverline};
 constexpr std::array RuleNames{L"흑 삼삼", L"흑 사사", L"흑 장목"};
 constexpr COLORREF Canvas = RGB(25, 23, 23);
 constexpr COLORREF Text = RGB(248, 233, 213);
 constexpr COLORREF Muted = RGB(182, 158, 140);
 constexpr COLORREF Gold = RGB(234, 176, 112);
-constexpr RECT CloseButton{337, 410, 451, 445};
-constexpr RECT ApplyButton{464, 410, 602, 445};
+constexpr RECT CloseButton{Width - 293, 410, Width - 179, 445};
+constexpr RECT ApplyButton{Width - 166, 410, Width - 28, 445};
 
-RECT ModeTile(int index) { return {28 + 296 * index, 90, 306 + 296 * index, 234}; }
+RECT ModeTile(int index) { return {28 + 280 * index, 90, 294 + 280 * index, 234}; }
 RECT SeatTile(int index) { return {28 + 75 * index, 273, 94 + 75 * index, 305}; }
 RECT RuleTile(int index) { return {28 + 102 * index, 352, 120 + 102 * index, 384}; }
 
@@ -65,7 +66,16 @@ void DrawBoard(HDC dc, RECT tile, int index, bool active)
     const LONG y = tile.top + 20;
     Round(dc, {x, y, x + 107, y + 105}, Tint(RGB(116, 74, 46), active),
           Tint(RGB(219, 161, 96), active));
-    if (Modes[index] == lobby::Game::Chess) {
+    if (Modes[index] == lobby::Game::HalliGalli) {
+        Round(dc, {x + 14, y + 19, x + 58, y + 82}, Tint(RGB(253, 231, 188), active),
+              Tint(RGB(252, 206, 140), active));
+        Round(dc, {x + 50, y + 27, x + 94, y + 90}, Tint(RGB(250, 237, 201), active),
+              Tint(RGB(252, 206, 140), active));
+        Round(dc, {x + 23, y + 38, x + 47, y + 62}, Tint(RGB(222, 94, 76), active),
+              Tint(RGB(175, 73, 54), active), 24);
+        Round(dc, {x + 60, y + 51, x + 84, y + 75}, Tint(RGB(143, 159, 83), active),
+              Tint(RGB(98, 120, 61), active), 24);
+    } else if (Modes[index] == lobby::Game::Chess) {
         for (int rank = 0; rank < 8; ++rank) {
             for (int file = 0; file < 8; ++file) {
                 const LONG left = x + 10 + file * 11;
@@ -113,7 +123,7 @@ struct SetupWindow {
 
     void Step(int direction)
     {
-        const int item = settings.game == Modes[0] ? 0 : 1;
+        const auto item = static_cast<int>(std::find(Modes.begin(), Modes.end(), settings.game) - Modes.begin());
         const auto count = static_cast<int>(Modes.size());
         settings.game = Modes[(item + direction + count) % count];
     }
@@ -150,19 +160,19 @@ struct SetupWindow {
     {
         Fill(dc, {0, 0, Width, Height}, Canvas);
         const auto oldFont = SelectObject(dc, heading);
-        Label(dc, {28, 20, 602, 55}, editing ? L"방 설정" : L"새 보드게임 방", Text);
+        Label(dc, {28, 20, Width - 28, 55}, editing ? L"방 설정" : L"새 보드게임 방", Text);
         SelectObject(dc, regular);
         Label(dc, {28, 60, 602, 83}, L"게임 종류", Muted);
-        Label(dc, {350, 60, 602, 83}, L"← → 또는 마우스 휠", Muted, DT_RIGHT);
+        Label(dc, {350, 60, Width - 28, 83}, L"← → 또는 마우스 휠", Muted, DT_RIGHT);
         for (int index = 0; index < static_cast<int>(Modes.size()); ++index) {
             const auto tile = ModeTile(index);
             const bool active = Modes[index] == settings.game;
             Round(dc, tile, active ? RGB(62, 42, 34) : RGB(36, 32, 31), active ? Gold : RGB(72, 60, 54), 16);
             DrawBoard(dc, tile, index, active);
             Label(dc, {tile.left + 143, tile.top + 44, tile.right - 14, tile.top + 74},
-                  index == 0 ? L"오목" : L"체스", active ? Text : Muted);
+                  ModeNames[index], active ? Text : Muted);
             Label(dc, {tile.left + 143, tile.top + 75, tile.right - 14, tile.top + 107},
-                  L"플레이 2인", active ? Gold : Muted);
+                  Modes[index] == lobby::Game::HalliGalli ? L"플레이 2~6인" : L"플레이 2인", active ? Gold : Muted);
         }
         Label(dc, {28, 244, 602, 267}, L"방 정원", Text);
         for (int count = lobby::DuelSeats; count <= lobby::MaxRoomSeats; ++count) {
@@ -174,8 +184,9 @@ struct SetupWindow {
             Label(dc, tile, std::to_wstring(count) + L"명", color, DT_CENTER);
         }
         const auto spectators = settings.capacity - lobby::DuelSeats;
-        const auto seats = spectators == 0 ? L"플레이 2명" :
-                           L"플레이 2명 · 관전 " + std::to_wstring(spectators) + L"명";
+        const auto seats = settings.game == lobby::Game::HalliGalli
+            ? L"입장자 전원 플레이 · 최소 2명" : spectators == 0
+            ? L"플레이 2명" : L"플레이 2명 · 관전 " + std::to_wstring(spectators) + L"명";
         Label(dc, {28, 312, 602, 338}, seats, Muted);
         if (settings.game == lobby::Game::Omok) {
             for (int index = 0; index < static_cast<int>(Rules.size()); ++index) {
