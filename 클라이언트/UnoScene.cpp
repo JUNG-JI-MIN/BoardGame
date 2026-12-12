@@ -20,13 +20,13 @@ Match::Match(const std::array<Player, MaxRoomSeats>& seats, std::mt19937::result
         players_[seat] = seats[seat].id;
         if (players_[seat]) {
             if (std::find(players_.begin(), players_.begin() + seat, players_[seat]) != players_.begin() + seat) {
-                throw std::invalid_argument("Duplicate Prism Relay player");
+                throw std::invalid_argument("Duplicate Uno player");
             }
             hands_[seat].reserve(UnoDeckSize);
             ++participants;
         }
     }
-    if (participants < DuelSeats) throw std::invalid_argument("Prism Relay needs at least two players");
+    if (participants < DuelSeats) throw std::invalid_argument("Uno needs at least two players");
 
     deck_.reserve(UnoDeckSize);
     discards_.reserve(UnoDeckSize);
@@ -621,7 +621,7 @@ void UnoScene::DrawPanel(HDC dc, RECT area, const LobbyView& room, const std::ws
         }
     }
     room.DrawPanel(dc, area, status.empty() ? std::wstring(hint) : status,
-                   L"프리즘 릴레이", headline, false, false, L"", L"");
+                   L"우노", headline, false, false, L"", L"");
 
     const LONG left = LobbyView::Split(area) + 26;
     const LONG right = area.right - 26;

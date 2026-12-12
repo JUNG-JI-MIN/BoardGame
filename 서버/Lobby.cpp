@@ -108,7 +108,7 @@ void Lobby::Create(lobby::PlayerId id, lobby::C2S_CreateRoom packet)
     const auto position = rooms_.emplace(code, std::move(room)).first;
     roomCreated_ = true;
     log_.Write(std::format("Client #{} created {} room {} (capacity {})", id,
-                           settings.game == Game::Uno ? "Prism Relay" :
+                           settings.game == Game::Uno ? "Uno" :
                                settings.game == Game::HalliGalli ? "Halli Galli" :
                                settings.game == Game::Rummikub ? "Rummikub" :
                                settings.game == Game::Omok ? "Omok" : "Chess", code, settings.capacity));
@@ -280,7 +280,7 @@ void Lobby::Start(lobby::PlayerId id)
         log_.Write(std::format("Omok started in room {} (restrictions {})", room->code, static_cast<unsigned>(room->rules)));
     } else if (room->game == Game::Uno) {
         room->match.emplace<uno::Match>(room->seats, random_());
-        log_.Write(std::format("Prism Relay started in room {}", room->code));
+        log_.Write(std::format("Uno started in room {}", room->code));
     } else if (room->game == Game::HalliGalli) {
         room->match.emplace<halli_galli::Match>(room->seats, nextHalliGalliMatchId_++, random_());
         log_.Write(std::format("Halli Galli started in room {}", room->code));
@@ -374,7 +374,7 @@ void Lobby::UnoAction(lobby::PlayerId id, const std::variant<lobby::C2S_UnoPlay,
     }
     SendBoard(*room);
     if (match->State().winner) {
-        log_.Write(std::format("Prism Relay finished in room {} (winner #{})", room->code, match->State().winner));
+        log_.Write(std::format("Uno finished in room {} (winner #{})", room->code, match->State().winner));
     }
 }
 

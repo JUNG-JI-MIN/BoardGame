@@ -279,7 +279,7 @@ std::string Encode(const Reply& reply)
             writer.Byte(packet.canDraw ? 1 : 0);
             writer.Byte(packet.reversed ? 1 : 0);
         } else if constexpr (std::is_same_v<Packet, S2C_UnoHand>) {
-            if (packet.cards.size() >= UnoDeckSize) throw std::length_error("Prism Relay hand is too large");
+            if (packet.cards.size() >= UnoDeckSize) throw std::length_error("Uno hand is too large");
             writer.TypeByte(Type::UnoHand);
             writer.Number(packet.revision);
             writer.Byte(static_cast<std::uint8_t>(packet.cards.size()));

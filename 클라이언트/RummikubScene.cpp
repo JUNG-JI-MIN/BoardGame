@@ -640,7 +640,7 @@ void RummikubScene::DrawPanel(HDC dc, RECT area, const LobbyView& room, const st
             counts += L" " + std::to_wstring(player->rackCount) + L"장";
         }
     }
-    room.DrawPanel(dc, area, status, L"숫자 공방", titleLine, false, false, details, counts);
+    room.DrawPanel(dc, area, status, L"루미큐브", titleLine, false, false, details, counts);
     const std::wstring_view actions = state_.poolCount ? L"타일 → 놓을 곳  |  + 뽑기  ✓ 제출  × 취소" :
                                                          L"타일 → 놓을 곳  |  + 패스  ✓ 제출  × 취소";
     if (CanEdit()) {

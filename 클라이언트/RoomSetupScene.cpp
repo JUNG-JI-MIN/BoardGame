@@ -11,7 +11,7 @@ constexpr LONG Width = 824;
 constexpr LONG Height = 467;
 constexpr wchar_t ClassName[] = L"BoardGameRoomSetup";
 constexpr std::array Modes{lobby::Game::Omok, lobby::Game::Chess, lobby::Game::Uno, lobby::Game::HalliGalli, lobby::Game::Rummikub};
-constexpr std::array ModeNames{L"오목", L"체스", L"프리즘 릴레이", L"할리갈리", L"숫자 공방"};
+constexpr std::array ModeNames{L"오목", L"체스", L"우노", L"할리갈리", L"루미큐브"};
 constexpr std::array Rules{lobby::NoDoubleThree, lobby::NoDoubleFour, lobby::NoOverline};
 constexpr std::array RuleNames{L"흑 삼삼", L"흑 사사", L"흑 장목"};
 constexpr COLORREF Canvas = RGB(25, 23, 23);
