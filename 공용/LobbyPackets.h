@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 #include <variant>
+#include <vector>
 
 namespace lobby {
 
@@ -27,7 +28,11 @@ inline constexpr std::uint8_t AllOmokRestrictions = NoDoubleThree | NoDoubleFour
 enum class Stone : std::uint8_t { Empty, Black, White };
 using OmokBoard = std::array<Stone, OmokSize * OmokSize>;
 
-enum class Game : std::uint8_t { Omok = 1, Chess = 2 };
+enum class Game : std::uint8_t { Omok = 1, Chess = 2, Uno = 3 };
+constexpr std::size_t PlaySeatLimit(Game game)
+{
+    return game == Game::Uno ? MaxRoomSeats : DuelSeats;
+}
 struct RoomSettings {
     Game game = Game::Omok;
     std::uint8_t capacity = DuelSeats;
@@ -36,17 +41,26 @@ struct RoomSettings {
 enum class ChessResult : std::uint8_t {
     Playing, WhiteWins, BlackWins, Stalemate, InsufficientMaterial, Repetition, FiftyMoves
 };
+enum class UnoColor : std::uint8_t { Coral, Gold, Jade, Iris, Wild };
+enum class UnoMark : std::uint8_t { Zero, One, Two, Three, Four, Five, Six, Seven, Leap, Reverse, Prism };
+struct UnoCard {
+    UnoColor color;
+    UnoMark mark;
+};
+inline constexpr std::uint8_t UnoDeckSize = 76;
 enum class PacketType : std::uint8_t {
     CreateRoom = 1, JoinRoom = 2, LeaveRoom = 3, SendChat = 4,
     ConfigureRoom = 5, StartGame = 6, PlaceStone = 7, ReturnToLobby = 8, TableLook = 9, ChessMove = 10,
     RoomState = 101, LeftRoom = 102, Chat = 103, Error = 104, RoomClosed = 105, OmokState = 106,
-    PlayerLook = 107, ChessState = 108, PlayerDefeated = 109
+    PlayerLook = 107, ChessState = 108, PlayerDefeated = 109,
+    UnoPlay = 20, UnoDraw = 21,
+    UnoState = 120, UnoHand = 121
 };
 enum class Error : std::uint8_t {
     InvalidPacket = 1, InvalidName, AlreadyInRoom, RoomNotFound,
     RoomFull, NotInRoom, InvalidChat, HostOnly, NeedTwoPlayers, GameInProgress,
     GameNotPlaying, WrongTurn, Occupied, DoubleThree, DoubleFour, Overline, IllegalChessMove,
-    CapacityBelowOccupancy, SpectatorCannotMove
+    CapacityBelowOccupancy, SpectatorCannotMove, IllegalUnoAction, StaleUnoTurn
 };
 
 struct Player {
@@ -64,9 +78,12 @@ struct C2S_PlaceStone { std::uint8_t x, z; };
 struct C2S_ReturnToLobby {};
 struct C2S_TableLook { PlayerId target; }; // Zero means the table.
 struct C2S_ChessMove { std::string uci; };
+// The index belongs to the private hand at this revision. Wild means no color choice.
+struct C2S_UnoPlay { std::uint32_t revision; std::uint8_t index; UnoColor color; };
+struct C2S_UnoDraw { std::uint32_t revision; };
 using Request = std::variant<C2S_CreateRoom, C2S_JoinRoom, C2S_LeaveRoom, C2S_Chat,
                              C2S_ConfigureRoom, C2S_StartGame, C2S_PlaceStone, C2S_ReturnToLobby, C2S_TableLook,
-                             C2S_ChessMove>;
+                             C2S_ChessMove, C2S_UnoPlay, C2S_UnoDraw>;
 
 // A zero player ID marks an empty seat. Seated players retain their seat on updates.
 struct S2C_RoomState {
@@ -98,8 +115,23 @@ struct S2C_ChessState {
     std::string lastMove;
     ChessResult result = ChessResult::Playing;
 };
+struct S2C_UnoState {
+    std::uint32_t revision = 0;
+    UnoCard top{UnoColor::Coral, UnoMark::Zero};
+    UnoColor activeColor = UnoColor::Coral;
+    PlayerId turn = 0;
+    PlayerId winner = 0;
+    std::array<std::uint8_t, MaxRoomSeats> counts{};
+    std::uint8_t drawCount = 0;
+    bool canDraw = false;
+    bool reversed = false;
+};
+struct S2C_UnoHand {
+    std::uint32_t revision = 0;
+    std::vector<UnoCard> cards;
+};
 using Reply = std::variant<S2C_RoomState, S2C_LeftRoom, S2C_RoomClosed, S2C_Chat, S2C_Error, S2C_OmokState,
-                           S2C_PlayerLook, S2C_ChessState, S2C_PlayerDefeated>;
+                           S2C_PlayerLook, S2C_ChessState, S2C_PlayerDefeated, S2C_UnoState, S2C_UnoHand>;
 
 // The TCP layer adds a two-byte big-endian payload length. Each payload starts
 // with its packet type. IDs/codes are big-endian and text is length-prefixed UTF-8.

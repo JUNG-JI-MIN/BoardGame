@@ -58,6 +58,8 @@ void Lobby::Handle(lobby::PlayerId id, std::string_view payload, bool local)
             Look(id, packet);
         } else if constexpr (std::is_same_v<Packet, C2S_ChessMove>) {
             Move(id, packet);
+        } else if constexpr (std::is_same_v<Packet, C2S_UnoPlay> || std::is_same_v<Packet, C2S_UnoDraw>) {
+            UnoAction(id, packet);
         }
     }, *request);
 }
@@ -102,7 +104,8 @@ void Lobby::Create(lobby::PlayerId id, lobby::C2S_CreateRoom packet)
     const auto position = rooms_.emplace(code, std::move(room)).first;
     roomCreated_ = true;
     log_.Write(std::format("Client #{} created {} room {} (capacity {})", id,
-                           settings.game == Game::Omok ? "Omok" : "Chess", code, settings.capacity));
+                           settings.game == Game::Uno ? "Prism Relay" :
+                               settings.game == Game::Omok ? "Omok" : "Chess", code, settings.capacity));
     SendState(position->second);
 }
 
@@ -166,7 +169,7 @@ void Lobby::Leave(lobby::PlayerId id, bool notifyClient)
 
     const auto leaving = std::find_if(room->seats.begin(), room->seats.end(),
                                       [id](const Player& seat) { return seat.id == id; });
-    const bool wasPlaying = leaving == room->seats.begin() + 1;
+    const bool wasPlaying = leaving < room->seats.begin() + PlaySeatLimit(room->game);
     *leaving = {};
     if (wasPlaying) {
         room->match.emplace<std::monostate>();
@@ -258,13 +261,17 @@ void Lobby::Start(lobby::PlayerId id)
         send_(id, S2C_Error{Error::GameInProgress});
         return;
     }
-    if (room->seats[1].id == 0) {
+    const auto activeEnd = room->seats.begin() + PlaySeatLimit(room->game);
+    if (std::count_if(room->seats.begin(), activeEnd, [](const Player& seat) { return seat.id != 0; }) < DuelSeats) {
         send_(id, S2C_Error{Error::NeedTwoPlayers});
         return;
     }
     if (room->game == Game::Omok) {
         room->match.emplace<omok::Match>(room->rules);
         log_.Write(std::format("Omok started in room {} (restrictions {})", room->code, static_cast<unsigned>(room->rules)));
+    } else if (room->game == Game::Uno) {
+        room->match.emplace<uno::Match>(room->seats, random_());
+        log_.Write(std::format("Prism Relay started in room {}", room->code));
     } else {
         room->match.emplace<chess_game::Match>();
         log_.Write(std::format("Chess started in room {}", room->code));
@@ -328,6 +335,33 @@ void Lobby::Move(lobby::PlayerId id, const lobby::C2S_ChessMove& packet)
     }
 }
 
+void Lobby::UnoAction(lobby::PlayerId id, const std::variant<lobby::C2S_UnoPlay, lobby::C2S_UnoDraw>& action)
+{
+    using namespace lobby;
+    auto* room = FindRoom(id);
+    auto* match = room ? std::get_if<uno::Match>(&room->match) : nullptr;
+    if (!match) {
+        send_(id, S2C_Error{room ? Error::GameNotPlaying : Error::NotInRoom});
+        return;
+    }
+    const auto error = std::visit([&](const auto& packet) {
+        using Packet = std::decay_t<decltype(packet)>;
+        if constexpr (std::is_same_v<Packet, C2S_UnoPlay>) {
+            return match->Play(id, packet);
+        } else {
+            return match->Draw(id, packet);
+        }
+    }, action);
+    if (error) {
+        send_(id, S2C_Error{*error});
+        return;
+    }
+    SendBoard(*room);
+    if (match->State().winner) {
+        log_.Write(std::format("Prism Relay finished in room {} (winner #{})", room->code, match->State().winner));
+    }
+}
+
 void Lobby::ReturnToLobby(lobby::PlayerId id)
 {
     using namespace lobby;
@@ -341,6 +375,8 @@ void Lobby::ReturnToLobby(lobby::PlayerId id)
             return match.State().turn != Stone::Empty;
         } else if constexpr (std::is_same_v<Match, chess_game::Match>) {
             return match.State().result == ChessResult::Playing;
+        } else if constexpr (std::is_same_v<Match, uno::Match>) {
+            return match.State().turn != 0;
         } else {
             return false;
         }
@@ -363,6 +399,11 @@ void Lobby::SendBoard(const Room& room)
             for (const auto& seat : room.seats) {
                 if (seat.id != 0) {
                     send_(seat.id, reply);
+                    if constexpr (std::is_same_v<std::decay_t<decltype(match)>, uno::Match>) {
+                        if (auto hand = match.HandFor(seat.id)) {
+                            send_(seat.id, lobby::S2C_UnoHand{std::move(*hand)});
+                        }
+                    }
                 }
             }
         }

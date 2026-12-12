@@ -1,6 +1,7 @@
 #include "ClientNetwork.h"
 #include "ClientOptions.h"
 #include "ChessScene.h"
+#include "UnoScene.h"
 #include "LobbyScene.h"
 #include "LobbyServer.h"
 #include "OmokScene.h"
@@ -94,14 +95,14 @@ std::wstring_view ErrorText(lobby::Error code)
     case InvalidName: return L"닉네임을 확인해 주세요.";
     case AlreadyInRoom: return L"이미 대기실에 들어와 있습니다.";
     case RoomNotFound: return L"해당 코드의 방이 없습니다.";
-    case RoomFull: return L"이미 두 명이 앉아 있는 방입니다.";
+    case RoomFull: return L"방 정원이 가득 찼습니다.";
     case NotInRoom: return L"참가 중인 방이 없습니다.";
     case InvalidChat: return L"채팅 내용을 확인해 주세요.";
     case HostOnly: return L"방장만 할 수 있습니다.";
-    case NeedTwoPlayers: return L"두 명이 모두 입장하면 게임을 시작할 수 있습니다.";
+    case NeedTwoPlayers: return L"플레이어가 2명 이상이어야 시작할 수 있습니다.";
     case GameInProgress: return L"이미 게임이 진행 중입니다.";
     case GameNotPlaying: return L"진행 중인 게임이 없습니다.";
-    case WrongTurn: return L"상대 차례입니다.";
+    case WrongTurn: return L"다른 플레이어의 차례입니다.";
     case Occupied: return L"이미 돌이 놓인 자리입니다.";
     case DoubleThree: return L"흑의 삼삼 금수입니다.";
     case DoubleFour: return L"흑의 사사 금수입니다.";
@@ -109,6 +110,8 @@ std::wstring_view ErrorText(lobby::Error code)
     case IllegalChessMove: return L"그 칸으로 이동할 수 없습니다.";
     case CapacityBelowOccupancy: return L"이미 입장한 인원보다 정원을 줄일 수 없습니다.";
     case SpectatorCannotMove: return L"관전석은 수를 둘 수 없습니다.";
+    case IllegalUnoAction: return L"지금은 그 카드를 내거나 차례를 넘길 수 없습니다.";
+    case StaleUnoTurn: return L"차례가 갱신되었습니다. 다시 선택해 주세요.";
     }
     return L"서버 오류가 발생했습니다.";
 }
@@ -421,10 +424,12 @@ private:
         ShowWindow(Control(RoomSettings), host && waiting ? SW_SHOW : SW_HIDE);
         EnableWindow(Control(RoomSettings), host && waiting && !busy_ && !pendingSettings_ && !pendingScene_);
         const bool returnToLobby = scene_->CanReturnToLobby();
-        const bool hasOpponent = state && state->seats[1].id != 0;
+        const bool hasOpponent = state && std::count_if(state->seats.begin(),
+            state->seats.begin() + lobby::PlaySeatLimit(state->game),
+            [](const auto& seat) { return seat.id != 0; }) >= lobby::DuelSeats;
         SetWindowTextW(Control(StartGame), returnToLobby ? L"대기실로" : L"게임 시작");
         ShowWindow(Control(StartGame), host && (waiting || returnToLobby) ? SW_SHOW : SW_HIDE);
-        EnableWindow(Control(StartGame), hasOpponent && !busy_ && !pendingSettings_ && !pendingScene_);
+        EnableWindow(Control(StartGame), (hasOpponent || returnToLobby) && !busy_ && !pendingSettings_ && !pendingScene_);
         const bool promote = scene_->NeedsPromotion();
         for (int index = PromoteQueen; index <= PromoteKnight; ++index) {
             ShowWindow(Control(static_cast<ControlId>(index)), promote ? SW_SHOW : SW_HIDE);
@@ -598,7 +603,9 @@ private:
     void SendSceneRequest(const lobby::Request& request)
     {
         const bool committing = std::holds_alternative<lobby::C2S_PlaceStone>(request) ||
-                                std::holds_alternative<lobby::C2S_ChessMove>(request);
+                                std::holds_alternative<lobby::C2S_ChessMove>(request) ||
+                                std::holds_alternative<lobby::C2S_UnoPlay>(request) ||
+                                std::holds_alternative<lobby::C2S_UnoDraw>(request);
         if (network_.Send(request)) {
             if (committing) {
                 Status(L"");
@@ -675,6 +682,20 @@ private:
     bool Apply(const lobby::S2C_ChessState& state)
     {
         return ApplyGameState<ChessScene>(lobby::Game::Chess, state, &Scene::ApplyChessState);
+    }
+
+    bool Apply(const lobby::S2C_UnoState& state)
+    {
+        frameDirty_ = true;
+        return ApplyGameState<UnoScene>(lobby::Game::Uno, state, &Scene::ApplyUnoState);
+    }
+
+    bool Apply(const lobby::S2C_UnoHand& hand)
+    {
+        scene_->ApplyUnoHand(hand);
+        frameDirty_ = true;
+        InvalidateRect(window_, nullptr, FALSE);
+        return true;
     }
 
     template<class GameScene, class State>

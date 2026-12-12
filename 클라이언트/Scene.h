@@ -60,6 +60,8 @@ public:
     virtual bool CanReturnToLobby() const { return false; }
     virtual bool ApplyOmokState(const lobby::S2C_OmokState&) { return false; }
     virtual bool ApplyChessState(const lobby::S2C_ChessState&) { return false; }
+    virtual bool ApplyUnoState(const lobby::S2C_UnoState&) { return false; }
+    virtual void ApplyUnoHand(const lobby::S2C_UnoHand&) {}
     virtual void ApplyTableLook(const lobby::S2C_PlayerLook&) {}
     virtual void ApplyDefeat(lobby::PlayerId) {}
     virtual std::optional<lobby::Request> Pointer(ScenePointer, POINT, const RoomRenderer&) { return std::nullopt; }

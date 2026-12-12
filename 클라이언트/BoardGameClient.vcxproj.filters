@@ -19,6 +19,9 @@
     <Filter Include="씬\체스">
       <UniqueIdentifier>{5d285180-4377-4b1f-8a85-060f9c2e33b0}</UniqueIdentifier>
     </Filter>
+    <Filter Include="씬\Uno">
+      <UniqueIdentifier>{7fed3fe7-76ec-4b64-8472-2a6c31fbbf90}</UniqueIdentifier>
+    </Filter>
     <Filter Include="렌더링">
       <UniqueIdentifier>{8c232165-54ab-442f-abb8-2fab5090042b}</UniqueIdentifier>
     </Filter>
@@ -90,6 +93,9 @@
     <ClCompile Include="ChessScene.cpp">
       <Filter>씬\체스</Filter>
     </ClCompile>
+    <ClCompile Include="UnoScene.cpp">
+      <Filter>씬\Uno</Filter>
+    </ClCompile>
     <ClCompile Include="RoomRenderer.cpp">
       <Filter>렌더링</Filter>
     </ClCompile>
@@ -142,6 +148,9 @@
     </ClInclude>
     <ClInclude Include="ChessScene.h">
       <Filter>씬\체스</Filter>
+    </ClInclude>
+    <ClInclude Include="UnoScene.h">
+      <Filter>씬\Uno</Filter>
     </ClInclude>
     <ClInclude Include="RoomRenderer.h">
       <Filter>렌더링</Filter>
@@ -234,5 +243,22 @@
     <None Include="..\Textures\Felt_Normal.dds"><Filter>리소스\텍스처</Filter></None>
     <None Include="..\Textures\Stone_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
     <None Include="..\Textures\Stone_Normal.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_Normal.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_Zero.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_One.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_Two.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_Three.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_Four.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_Five.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_Six.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_Seven.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_Leap.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_Reverse.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_Prism.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_Back.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_Submit.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_Previous.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_Next.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_Pass.dds"><Filter>리소스\텍스처</Filter></None>
   </ItemGroup>
 </Project>

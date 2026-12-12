@@ -11,7 +11,7 @@ namespace {
 
 using Type = PacketType;
 
-bool SupportedGame(Game game) { return game == Game::Omok || game == Game::Chess; }
+bool SupportedGame(Game game) { return game == Game::Omok || game == Game::Chess || game == Game::Uno; }
 
 bool ValidSettings(const RoomSettings& settings)
 {
@@ -92,6 +92,22 @@ private:
     bool valid_ = true;
 };
 
+void WriteCard(Writer& writer, UnoCard card)
+{
+    writer.Byte(static_cast<std::uint8_t>(card.color));
+    writer.Byte(static_cast<std::uint8_t>(card.mark));
+}
+
+std::optional<UnoCard> ReadCard(Reader& reader)
+{
+    const UnoCard card{static_cast<UnoColor>(reader.Byte()), static_cast<UnoMark>(reader.Byte())};
+    if (card.color > UnoColor::Wild || card.mark > UnoMark::Prism ||
+        (card.color == UnoColor::Wild) != (card.mark == UnoMark::Prism)) {
+        return std::nullopt;
+    }
+    return card;
+}
+
 }
 
 std::string Encode(const Request& request)
@@ -133,6 +149,14 @@ std::string Encode(const Request& request)
         } else if constexpr (std::is_same_v<Packet, C2S_ChessMove>) {
             writer.TypeByte(Type::ChessMove);
             writer.Text(packet.uci);
+        } else if constexpr (std::is_same_v<Packet, C2S_UnoPlay>) {
+            writer.TypeByte(Type::UnoPlay);
+            writer.Number(packet.revision);
+            writer.Byte(packet.index);
+            writer.Byte(static_cast<std::uint8_t>(packet.color));
+        } else if constexpr (std::is_same_v<Packet, C2S_UnoDraw>) {
+            writer.TypeByte(Type::UnoDraw);
+            writer.Number(packet.revision);
         }
     }, request);
     return std::move(writer.bytes);
@@ -191,6 +215,23 @@ std::string Encode(const Reply& reply)
             writer.Text(packet.fen);
             writer.Text(packet.lastMove);
             writer.Byte(static_cast<std::uint8_t>(packet.result));
+        } else if constexpr (std::is_same_v<Packet, S2C_UnoState>) {
+            writer.TypeByte(Type::UnoState);
+            writer.Number(packet.revision);
+            WriteCard(writer, packet.top);
+            writer.Byte(static_cast<std::uint8_t>(packet.activeColor));
+            writer.Number(packet.turn);
+            writer.Number(packet.winner);
+            for (const auto count : packet.counts) writer.Byte(count);
+            writer.Byte(packet.drawCount);
+            writer.Byte(packet.canDraw ? 1 : 0);
+            writer.Byte(packet.reversed ? 1 : 0);
+        } else if constexpr (std::is_same_v<Packet, S2C_UnoHand>) {
+            if (packet.cards.size() >= UnoDeckSize) throw std::length_error("Prism Relay hand is too large");
+            writer.TypeByte(Type::UnoHand);
+            writer.Number(packet.revision);
+            writer.Byte(static_cast<std::uint8_t>(packet.cards.size()));
+            for (const auto card : packet.cards) WriteCard(writer, card);
         }
     }, reply);
     return std::move(writer.bytes);
@@ -234,6 +275,13 @@ std::optional<Request> DecodeRequest(std::string_view payload)
         request = C2S_ChessMove{std::move(move)};
         break;
     }
+    case Type::UnoPlay: {
+        const C2S_UnoPlay action{reader.Number(), reader.Byte(), static_cast<UnoColor>(reader.Byte())};
+        if (action.index >= UnoDeckSize - 1 || action.color > UnoColor::Wild) return std::nullopt;
+        request = action;
+        break;
+    }
+    case Type::UnoDraw: request = C2S_UnoDraw{reader.Number()}; break;
     default: return std::nullopt;
     }
     if (!reader.Done()) {
@@ -270,8 +318,11 @@ std::optional<Reply> DecodeReply(std::string_view payload)
             return id != 0 && std::any_of(state.seats.begin(), state.seats.end(),
                 [id](const Player& seat) { return seat.id == id; });
         };
+        const auto activeEnd = state.seats.begin() + PlaySeatLimit(state.game);
+        const auto participants = std::count_if(state.seats.begin(), activeEnd,
+            [](const Player& seat) { return seat.id != 0; });
         if (state.code < MinRoomCode || state.code > MaxRoomCode || state.seats.front().id != state.host ||
-            !hasPlayer(state.host) || !hasPlayer(state.self) || (state.playing && state.seats[1].id == 0)) {
+            !hasPlayer(state.host) || !hasPlayer(state.self) || (state.playing && participants < DuelSeats)) {
             return std::nullopt;
         }
         reply = std::move(state);
@@ -305,7 +356,7 @@ std::optional<Reply> DecodeReply(std::string_view payload)
     }
     case Type::Error: {
         const auto code = static_cast<Error>(reader.Byte());
-        if (code < Error::InvalidPacket || code > Error::SpectatorCannotMove) {
+        if (code < Error::InvalidPacket || code > Error::StaleUnoTurn) {
             return std::nullopt;
         }
         reply = S2C_Error{code};
@@ -346,6 +397,48 @@ std::optional<Reply> DecodeReply(std::string_view payload)
             return std::nullopt;
         }
         reply = std::move(state);
+        break;
+    }
+    case Type::UnoState: {
+        S2C_UnoState state;
+        state.revision = reader.Number();
+        const auto top = ReadCard(reader);
+        if (!top) return std::nullopt;
+        state.top = *top;
+        state.activeColor = static_cast<UnoColor>(reader.Byte());
+        state.turn = reader.Number();
+        state.winner = reader.Number();
+        unsigned total = 1; // The visible discard also occupies one card.
+        for (auto& count : state.counts) {
+            count = reader.Byte();
+            total += count;
+        }
+        state.drawCount = reader.Byte();
+        const auto canDraw = reader.Byte();
+        const auto reversed = reader.Byte();
+        if (state.activeColor >= UnoColor::Wild ||
+            (top->color != UnoColor::Wild && state.activeColor != top->color) ||
+            ((state.turn == 0) == (state.winner == 0)) || total + state.drawCount > UnoDeckSize ||
+            canDraw > 1 || reversed > 1 || (!canDraw && state.drawCount != 0) ||
+            (canDraw && total == UnoDeckSize)) {
+            return std::nullopt;
+        }
+        state.canDraw = canDraw != 0;
+        state.reversed = reversed != 0;
+        reply = state;
+        break;
+    }
+    case Type::UnoHand: {
+        S2C_UnoHand hand{reader.Number(), {}};
+        const auto count = reader.Byte();
+        if (count >= UnoDeckSize) return std::nullopt;
+        hand.cards.reserve(count);
+        for (std::uint8_t index = 0; index < count; ++index) {
+            const auto card = ReadCard(reader);
+            if (!card) return std::nullopt;
+            hand.cards.push_back(*card);
+        }
+        reply = std::move(hand);
         break;
     }
     default: return std::nullopt;

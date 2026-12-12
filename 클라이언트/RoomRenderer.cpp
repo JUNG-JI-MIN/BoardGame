@@ -306,11 +306,14 @@ void RoomRenderer::Resources::CreateAssets()
     sphere_ = UploadMesh(MakeSphereMesh());
     constexpr std::uint16_t chessMeshes = IDR_CHESS_MESHES;
     meshAssets_.emplace(chessMeshes, LoadMeshResource(chessMeshes));
+    std::unordered_map<unsigned, ComPtr<ID3D11ShaderResourceView>> normalMaps;
     for (const auto& definition : RoomMaterialDefinitions) {
+        auto [normal, inserted] = normalMaps.try_emplace(definition.normal);
+        if (inserted) normal->second = LoadDds(definition.normal, DXGI_FORMAT_R8G8B8A8_UNORM);
         const XMFLOAT4 parameters{definition.roughness, definition.metalness, 0, 0};
         materials_[static_cast<std::size_t>(definition.slot)] = {
             LoadDds(definition.albedo, DXGI_FORMAT_R8G8B8A8_UNORM_SRGB),
-            LoadDds(definition.normal, DXGI_FORMAT_R8G8B8A8_UNORM),
+            normal->second,
             Buffer(sizeof(parameters), D3D11_BIND_CONSTANT_BUFFER, &parameters)};
     }
     room_ = UploadObjects(MakeRoomObjects());

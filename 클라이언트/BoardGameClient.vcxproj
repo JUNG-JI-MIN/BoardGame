@@ -35,6 +35,7 @@
     <ClCompile Include="ClientNetwork.cpp" />
     <ClCompile Include="ClientOptions.cpp" />
     <ClCompile Include="ChessScene.cpp" />
+    <ClCompile Include="UnoScene.cpp" />
     <ClCompile Include="LobbyScene.cpp" />
     <ClCompile Include="OmokScene.cpp" />
     <ClCompile Include="Scene.cpp" />
@@ -54,6 +55,7 @@
     <ClInclude Include="ClientNetwork.h" />
     <ClInclude Include="ClientOptions.h" />
     <ClInclude Include="ChessScene.h" />
+    <ClInclude Include="UnoScene.h" />
     <ClInclude Include="LobbyScene.h" />
     <ClInclude Include="Scene.h" />
     <ClInclude Include="OmokScene.h" />
@@ -101,5 +103,22 @@
     <None Include="..\Textures\Felt_Normal.dds" />
     <None Include="..\Textures\Stone_Albedo.dds" />
     <None Include="..\Textures\Stone_Normal.dds" />
+    <None Include="..\Textures\PrismRelay_Normal.dds" />
+    <None Include="..\Textures\PrismRelay_Zero.dds" />
+    <None Include="..\Textures\PrismRelay_One.dds" />
+    <None Include="..\Textures\PrismRelay_Two.dds" />
+    <None Include="..\Textures\PrismRelay_Three.dds" />
+    <None Include="..\Textures\PrismRelay_Four.dds" />
+    <None Include="..\Textures\PrismRelay_Five.dds" />
+    <None Include="..\Textures\PrismRelay_Six.dds" />
+    <None Include="..\Textures\PrismRelay_Seven.dds" />
+    <None Include="..\Textures\PrismRelay_Leap.dds" />
+    <None Include="..\Textures\PrismRelay_Reverse.dds" />
+    <None Include="..\Textures\PrismRelay_Prism.dds" />
+    <None Include="..\Textures\PrismRelay_Back.dds" />
+    <None Include="..\Textures\PrismRelay_Submit.dds" />
+    <None Include="..\Textures\PrismRelay_Previous.dds" />
+    <None Include="..\Textures\PrismRelay_Next.dds" />
+    <None Include="..\Textures\PrismRelay_Pass.dds" />
   </ItemGroup>
 </Project>

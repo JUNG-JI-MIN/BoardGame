@@ -252,10 +252,14 @@ bool LobbyScene::Draw(RoomRenderer& renderer, const LobbyView& room) const
 void LobbyScene::DrawPanel(HDC dc, RECT area, const LobbyView& room, const std::wstring& status) const
 {
     const auto* state = room.Room();
-    const bool ready = state && state->seats[1].id != 0;
+    const bool ready = state && std::count_if(state->seats.begin(),
+        state->seats.begin() + lobby::PlaySeatLimit(state->game),
+        [](const auto& seat) { return seat.id != 0; }) >= lobby::DuelSeats;
     const bool chess = state && state->game == lobby::Game::Chess;
-    room.DrawPanel(dc, area, status, chess ? L"체스 대기실" : L"오목 대기실",
-                   ready ? L"게임을 시작할 수 있습니다" : L"상대 입장 대기 중",
-                   false, true, state && state->capacity > lobby::DuelSeats ? L"플레이 2석 · 나머지 관전석" :
+    const bool uno = state && state->game == lobby::Game::Uno;
+    room.DrawPanel(dc, area, status, uno ? L"프리즘 릴레이 대기실" : chess ? L"체스 대기실" : L"오목 대기실",
+                   ready ? L"게임을 시작할 수 있습니다" : L"플레이어 입장 대기 중",
+                   false, true, uno ? L"2~6인 · 입장한 모든 사람이 플레이" :
+                       state && state->capacity > lobby::DuelSeats ? L"플레이 2석 · 나머지 관전석" :
                        (chess ? L"백 선공 · 방장 백" : L"흑 선공 · 방장 흑"), L"");
 }
