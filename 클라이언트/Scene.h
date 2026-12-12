@@ -1,0 +1,74 @@
+#pragma once
+
+#include "LobbyPackets.h"
+#include "RoomRenderer.h"
+
+class LobbyView;
+
+enum class ScenePointer { Move, Leave, Click };
+
+class TableFocus final {
+public:
+    TableFocus(std::span<const lobby::Player> players, lobby::PlayerId self, RoomCamera entry, float tableHeight,
+               float tableClearance = 1.34f);
+
+    void Update(float seconds);
+    std::optional<lobby::C2S_TableLook> LookAtPlayer(std::size_t seat);
+    std::optional<lobby::C2S_TableLook> LookAtTable();
+    void Apply(const lobby::S2C_PlayerLook& look);
+    void LookAtDefeated(lobby::PlayerId player);
+    const RoomCamera& Camera() const { return camera_; }
+    int Seat() const { return static_cast<int>(seat_); }
+    bool FirstPerson() const { return age_ >= 0.64f; }
+    bool LookingAtTable() const { return target_ == 0; }
+    bool Ready() const { return turnTime_ >= duration_; }
+    bool Animating() const;
+    std::span<const RoomHeadPose> HeadPoses() const { return poses_; }
+
+private:
+    std::optional<lobby::C2S_TableLook> Select(lobby::PlayerId target);
+    RoomCamera Destination(lobby::PlayerId target) const;
+    std::size_t Index(lobby::PlayerId id) const;
+    void SetGaze(std::size_t seat, lobby::PlayerId target);
+
+    std::vector<lobby::PlayerId> players_;
+    std::vector<RoomHeadPose> poses_;
+    std::vector<RoomHeadPose> targetPoses_;
+    std::size_t seat_ = 0;
+    lobby::PlayerId target_ = 0;
+    float tabletop_;
+    float tableClearance_;
+    RoomCamera from_;
+    RoomCamera to_;
+    RoomCamera camera_;
+    DirectX::XMFLOAT4 fromRotation_;
+    DirectX::XMFLOAT4 toRotation_;
+    float age_ = 0;
+    float turnTime_ = 0;
+    float duration_ = 0.80f;
+};
+
+class Scene {
+public:
+    virtual ~Scene() = default;
+    virtual void Update(float) {}
+    virtual bool Animating() const { return false; }
+    virtual bool TracksPointer() const { return false; }
+    virtual void ApplyRoomState(const lobby::S2C_RoomState&) {}
+    virtual bool Draw(RoomRenderer& renderer, const LobbyView& room) const = 0;
+    virtual void DrawPanel(HDC dc, RECT area, const LobbyView& room, const std::wstring& status) const = 0;
+    virtual bool CanReturnToLobby() const { return false; }
+    virtual bool ApplyOmokState(const lobby::S2C_OmokState&) { return false; }
+    virtual bool ApplyChessState(const lobby::S2C_ChessState&) { return false; }
+    virtual void ApplyTableLook(const lobby::S2C_PlayerLook&) {}
+    virtual void ApplyDefeat(lobby::PlayerId) {}
+    virtual std::optional<lobby::Request> Pointer(ScenePointer, POINT, const RoomRenderer&) { return std::nullopt; }
+    virtual bool NeedsPromotion() const { return false; }
+    virtual std::optional<lobby::Request> Promote(char) { return std::nullopt; }
+    virtual void OnRejection() {}
+
+protected:
+    bool DrawWorld(RoomRenderer& renderer, const LobbyView& room, const RoomCamera& camera,
+                   std::optional<lobby::Game> game = {}, bool preview = false, RoomDrawLists objects = {},
+                   int hiddenSeat = -1, std::span<const RoomHeadPose> poses = {}, bool showPlayerLinks = false) const;
+};

@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="리소스\텍스처">
+      <UniqueIdentifier>{F4DBCF95-F9FC-48A5-8A80-093A24FBE655}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="앱">
+      <UniqueIdentifier>{c1e626db-4839-4e27-b12f-9a6a5fe55406}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="씬">
+      <UniqueIdentifier>{43c76e95-4a6a-458c-8c26-85488f258553}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="씬\로비">
+      <UniqueIdentifier>{148ccc38-a61b-42e5-8b86-67d0353fc63e}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="씬\오목">
+      <UniqueIdentifier>{11bc22be-68b7-4507-a776-f87fd8dabd24}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="씬\체스">
+      <UniqueIdentifier>{5d285180-4377-4b1f-8a85-060f9c2e33b0}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="렌더링">
+      <UniqueIdentifier>{8c232165-54ab-442f-abb8-2fab5090042b}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="렌더링\파이프라인">
+      <UniqueIdentifier>{bd428ff2-946f-4c69-99d7-211e8c637b7f}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="렌더링\오브젝트와 재질">
+      <UniqueIdentifier>{13eeeb83-f8a7-457d-8895-58fceddf3643}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="렌더링\셰이더">
+      <UniqueIdentifier>{fa27bff7-1a06-4a91-bb36-e13c3a85fe7f}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="네트워크">
+      <UniqueIdentifier>{eb987e8f-71c6-42be-800d-143fa382e3ea}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="네트워크\클라이언트">
+      <UniqueIdentifier>{3cde7d82-4dec-41cd-9f72-0a627ac95e21}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="네트워크\호스트 서버">
+      <UniqueIdentifier>{79aefd87-c3ca-4c53-8cc7-7867796915fd}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="네트워크\공용">
+      <UniqueIdentifier>{998271ff-8afe-4c1c-945d-a44a150ab827}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="리소스">
+      <UniqueIdentifier>{08291c84-f356-4aee-bcd8-85432a4286d1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="리소스\Win32">
+      <UniqueIdentifier>{5f1cae47-5b18-4c5a-a2ba-27efae5592c7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="리소스\모델">
+      <UniqueIdentifier>{3825e04a-fec3-47f6-a45b-322174c592a9}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="리소스\이미지">
+      <UniqueIdentifier>{3d535171-fb72-48ad-b29d-7404dc683358}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="리소스\베이크된 그림자">
+      <UniqueIdentifier>{6bf4ec56-e657-45c0-ba63-187bc6ba93b3}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="도구">
+      <UniqueIdentifier>{22482787-831e-4709-bba1-b7b1905dd2a0}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="외부 라이브러리">
+      <UniqueIdentifier>{21c21141-c352-4e36-8d3e-56b2f2eae93e}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="외부 라이브러리\Chess">
+      <UniqueIdentifier>{598226cb-6828-4650-9e44-9f5c309b952b}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="Client.cpp">
+      <Filter>앱</Filter>
+    </ClCompile>
+    <ClCompile Include="ClientOptions.cpp">
+      <Filter>앱</Filter>
+    </ClCompile>
+    <ClCompile Include="Scene.cpp">
+      <Filter>씬</Filter>
+    </ClCompile>
+    <ClCompile Include="LobbyScene.cpp">
+      <Filter>씬\로비</Filter>
+    </ClCompile>
+    <ClCompile Include="RoomSetupScene.cpp">
+      <Filter>씬\로비</Filter>
+    </ClCompile>
+    <ClCompile Include="OmokScene.cpp">
+      <Filter>씬\오목</Filter>
+    </ClCompile>
+    <ClCompile Include="ChessScene.cpp">
+      <Filter>씬\체스</Filter>
+    </ClCompile>
+    <ClCompile Include="RoomRenderer.cpp">
+      <Filter>렌더링</Filter>
+    </ClCompile>
+    <ClCompile Include="Pipeline.cpp">
+      <Filter>렌더링\파이프라인</Filter>
+    </ClCompile>
+    <ClCompile Include="RoomPipelines.cpp">
+      <Filter>렌더링\파이프라인</Filter>
+    </ClCompile>
+    <ClCompile Include="Object.cpp">
+      <Filter>렌더링\오브젝트와 재질</Filter>
+    </ClCompile>
+    <ClCompile Include="RoomGeometry.cpp">
+      <Filter>렌더링\오브젝트와 재질</Filter>
+    </ClCompile>
+    <ClCompile Include="ClientNetwork.cpp">
+      <Filter>네트워크\클라이언트</Filter>
+    </ClCompile>
+    <ClCompile Include="..\서버\Lobby.cpp">
+      <Filter>네트워크\호스트 서버</Filter>
+    </ClCompile>
+    <ClCompile Include="..\서버\LobbyServer.cpp">
+      <Filter>네트워크\호스트 서버</Filter>
+    </ClCompile>
+    <ClCompile Include="..\서버\ServerLog.cpp">
+      <Filter>네트워크\호스트 서버</Filter>
+    </ClCompile>
+    <ClCompile Include="..\공용\LobbyPackets.cpp">
+      <Filter>네트워크\공용</Filter>
+    </ClCompile>
+    <ClCompile Include="..\공용\TcpConnection.cpp">
+      <Filter>네트워크\공용</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="ClientOptions.h">
+      <Filter>앱</Filter>
+    </ClInclude>
+    <ClInclude Include="Scene.h">
+      <Filter>씬</Filter>
+    </ClInclude>
+    <ClInclude Include="LobbyScene.h">
+      <Filter>씬\로비</Filter>
+    </ClInclude>
+    <ClInclude Include="RoomSetupScene.h">
+      <Filter>씬\로비</Filter>
+    </ClInclude>
+    <ClInclude Include="OmokScene.h">
+      <Filter>씬\오목</Filter>
+    </ClInclude>
+    <ClInclude Include="ChessScene.h">
+      <Filter>씬\체스</Filter>
+    </ClInclude>
+    <ClInclude Include="RoomRenderer.h">
+      <Filter>렌더링</Filter>
+    </ClInclude>
+    <ClInclude Include="Pipeline.h">
+      <Filter>렌더링\파이프라인</Filter>
+    </ClInclude>
+    <ClInclude Include="RoomPipelines.h">
+      <Filter>렌더링\파이프라인</Filter>
+    </ClInclude>
+    <ClInclude Include="Object.h">
+      <Filter>렌더링\오브젝트와 재질</Filter>
+    </ClInclude>
+    <ClInclude Include="RoomGeometry.h">
+      <Filter>렌더링\오브젝트와 재질</Filter>
+    </ClInclude>
+    <ClInclude Include="RoomMaterials.h">
+      <Filter>렌더링\오브젝트와 재질</Filter>
+    </ClInclude>
+    <ClInclude Include="ClientNetwork.h">
+      <Filter>네트워크\클라이언트</Filter>
+    </ClInclude>
+    <ClInclude Include="..\서버\Lobby.h">
+      <Filter>네트워크\호스트 서버</Filter>
+    </ClInclude>
+    <ClInclude Include="..\서버\LobbyServer.h">
+      <Filter>네트워크\호스트 서버</Filter>
+    </ClInclude>
+    <ClInclude Include="..\서버\ServerLog.h">
+      <Filter>네트워크\호스트 서버</Filter>
+    </ClInclude>
+    <ClInclude Include="..\공용\LobbyPackets.h">
+      <Filter>네트워크\공용</Filter>
+    </ClInclude>
+    <ClInclude Include="..\공용\TcpConnection.h">
+      <Filter>네트워크\공용</Filter>
+    </ClInclude>
+    <ClInclude Include="RoomResources.h">
+      <Filter>리소스\Win32</Filter>
+    </ClInclude>
+    <ClInclude Include="RoomShadowData.h">
+      <Filter>리소스\베이크된 그림자</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="RoomResources.rc">
+      <Filter>리소스\Win32</Filter>
+    </ResourceCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Room.hlsl">
+      <Filter>렌더링\셰이더</Filter>
+    </None>
+    <None Include="..\Models\ChessPieces.blend">
+      <Filter>리소스\모델</Filter>
+    </None>
+    <None Include="..\Models\ChessPieces.mesh">
+      <Filter>리소스\모델</Filter>
+    </None>
+    <None Include="..\Models\images.png">
+      <Filter>리소스\이미지</Filter>
+    </None>
+    <None Include="..\Models\RoomShadows.bin">
+      <Filter>리소스\베이크된 그림자</Filter>
+    </None>
+    <None Include="..\Tools\BakeRoomShadows.cpp">
+      <Filter>도구</Filter>
+    </None>
+    <None Include="..\third_party\chess-library\chess.hpp">
+      <Filter>외부 라이브러리\Chess</Filter>
+    </None>
+    <None Include="..\third_party\chess-library\LICENSE">
+      <Filter>외부 라이브러리\Chess</Filter>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\Textures\Oak_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Oak_Normal.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Walnut_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Walnut_Normal.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Planks_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Planks_Normal.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Brick_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Brick_Normal.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Plaster_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Plaster_Normal.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Brass_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Brass_Normal.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Felt_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Felt_Normal.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Stone_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Stone_Normal.dds"><Filter>리소스\텍스처</Filter></None>
+  </ItemGroup>
+</Project>

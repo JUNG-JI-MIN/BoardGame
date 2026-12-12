@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64"><Configuration>Debug</Configuration><Platform>x64</Platform></ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64"><Configuration>Release</Configuration><Platform>x64</Platform></ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{C7EA61C6-D3E1-42FA-8B9A-E2E926A0933B}</ProjectGuid>
+    <RootNamespace>BoardGameClient</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+    <UseDebugLibraries Condition="'$(Configuration)' == 'Debug'">true</UseDebugLibraries>
+    <UseDebugLibraries Condition="'$(Configuration)' == 'Release'">false</UseDebugLibraries>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="..\BoardGame.props" />
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(ProjectDir)..\서버;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <AdditionalDependencies>User32.lib;Gdi32.lib;D3D11.lib;DXGI.lib;D3DCompiler.lib;D2D1.lib;DWrite.lib;Windowscodecs.lib;Ole32.lib;Advapi32.lib;Comctl32.lib;XAudio2.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="Client.cpp" />
+    <ClCompile Include="ClientNetwork.cpp" />
+    <ClCompile Include="ClientOptions.cpp" />
+    <ClCompile Include="ChessScene.cpp" />
+    <ClCompile Include="LobbyScene.cpp" />
+    <ClCompile Include="OmokScene.cpp" />
+    <ClCompile Include="Scene.cpp" />
+    <ClCompile Include="RoomGeometry.cpp" />
+    <ClCompile Include="RoomRenderer.cpp" />
+    <ClCompile Include="Pipeline.cpp" />
+    <ClCompile Include="Object.cpp" />
+    <ClCompile Include="RoomPipelines.cpp" />
+    <ClCompile Include="RoomSetupScene.cpp" />
+    <ClCompile Include="..\서버\Lobby.cpp" />
+    <ClCompile Include="..\서버\LobbyServer.cpp" />
+    <ClCompile Include="..\서버\ServerLog.cpp" />
+    <ClCompile Include="..\공용\LobbyPackets.cpp" />
+    <ClCompile Include="..\공용\TcpConnection.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="ClientNetwork.h" />
+    <ClInclude Include="ClientOptions.h" />
+    <ClInclude Include="ChessScene.h" />
+    <ClInclude Include="LobbyScene.h" />
+    <ClInclude Include="Scene.h" />
+    <ClInclude Include="OmokScene.h" />
+    <ClInclude Include="RoomGeometry.h" />
+    <ClInclude Include="RoomMaterials.h" />
+    <ClInclude Include="RoomRenderer.h" />
+    <ClInclude Include="Pipeline.h" />
+    <ClInclude Include="Object.h" />
+    <ClInclude Include="RoomPipelines.h" />
+    <ClInclude Include="RoomSetupScene.h" />
+    <ClInclude Include="RoomResources.h" />
+    <ClInclude Include="RoomShadowData.h" />
+    <ClInclude Include="..\서버\Lobby.h" />
+    <ClInclude Include="..\서버\LobbyServer.h" />
+    <ClInclude Include="..\서버\ServerLog.h" />
+    <ClInclude Include="..\공용\LobbyPackets.h" />
+    <ClInclude Include="..\공용\TcpConnection.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="RoomResources.rc" />
+    <None Include="Room.hlsl" />
+    <None Include="..\third_party\chess-library\chess.hpp" />
+    <None Include="..\third_party\chess-library\LICENSE" />
+    <None Include="..\Models\ChessPieces.blend" />
+    <None Include="..\Models\ChessPieces.mesh" />
+    <None Include="..\Models\images.png" />
+    <None Include="..\Models\RoomShadows.bin" />
+    <None Include="..\Tools\BakeRoomShadows.cpp" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ItemGroup>
+    <None Include="..\Textures\Oak_Albedo.dds" />
+    <None Include="..\Textures\Oak_Normal.dds" />
+    <None Include="..\Textures\Walnut_Albedo.dds" />
+    <None Include="..\Textures\Walnut_Normal.dds" />
+    <None Include="..\Textures\Planks_Albedo.dds" />
+    <None Include="..\Textures\Planks_Normal.dds" />
+    <None Include="..\Textures\Brick_Albedo.dds" />
+    <None Include="..\Textures\Brick_Normal.dds" />
+    <None Include="..\Textures\Plaster_Albedo.dds" />
+    <None Include="..\Textures\Plaster_Normal.dds" />
+    <None Include="..\Textures\Brass_Albedo.dds" />
+    <None Include="..\Textures\Brass_Normal.dds" />
+    <None Include="..\Textures\Felt_Albedo.dds" />
+    <None Include="..\Textures\Felt_Normal.dds" />
+    <None Include="..\Textures\Stone_Albedo.dds" />
+    <None Include="..\Textures\Stone_Normal.dds" />
+  </ItemGroup>
+</Project>
