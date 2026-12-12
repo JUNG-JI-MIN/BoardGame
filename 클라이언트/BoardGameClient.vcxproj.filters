@@ -22,6 +22,9 @@
     <Filter Include="씬\Uno">
       <UniqueIdentifier>{7fed3fe7-76ec-4b64-8472-2a6c31fbbf90}</UniqueIdentifier>
     </Filter>
+    <Filter Include="씬\할리갈리">
+      <UniqueIdentifier>{40d62940-9efa-47d5-84a8-5aaecdc0ffac}</UniqueIdentifier>
+    </Filter>
     <Filter Include="렌더링">
       <UniqueIdentifier>{8c232165-54ab-442f-abb8-2fab5090042b}</UniqueIdentifier>
     </Filter>
@@ -96,6 +99,9 @@
     <ClCompile Include="UnoScene.cpp">
       <Filter>씬\Uno</Filter>
     </ClCompile>
+    <ClCompile Include="HalliGalliScene.cpp">
+      <Filter>씬\할리갈리</Filter>
+    </ClCompile>
     <ClCompile Include="RoomRenderer.cpp">
       <Filter>렌더링</Filter>
     </ClCompile>
@@ -151,6 +157,9 @@
     </ClInclude>
     <ClInclude Include="UnoScene.h">
       <Filter>씬\Uno</Filter>
+    </ClInclude>
+    <ClInclude Include="HalliGalliScene.h">
+      <Filter>씬\할리갈리</Filter>
     </ClInclude>
     <ClInclude Include="RoomRenderer.h">
       <Filter>렌더링</Filter>
@@ -260,5 +269,27 @@
     <None Include="..\Textures\PrismRelay_Previous.dds"><Filter>리소스\텍스처</Filter></None>
     <None Include="..\Textures\PrismRelay_Next.dds"><Filter>리소스\텍스처</Filter></None>
     <None Include="..\Textures\PrismRelay_Pass.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Halli_CardBack_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Halli_Watermelon_1_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Halli_Watermelon_2_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Halli_Watermelon_3_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Halli_Banana_1_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Halli_Banana_2_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Halli_Banana_3_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Halli_Grape_1_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Halli_Grape_2_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Halli_Grape_3_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Halli_Starfruit_1_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Halli_Starfruit_2_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Halli_Starfruit_3_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Halli_Card_Normal.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Halli_Watermelon_4_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Halli_Watermelon_5_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Halli_Banana_4_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Halli_Banana_5_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Halli_Grape_4_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Halli_Grape_5_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Halli_Starfruit_4_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\Halli_Starfruit_5_Albedo.dds"><Filter>리소스\텍스처</Filter></None>
   </ItemGroup>
 </Project>

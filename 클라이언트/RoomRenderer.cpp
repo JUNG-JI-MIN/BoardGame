@@ -78,7 +78,8 @@ public:
     void SetPipeline(RoomPass pass);
     void Draw(const Object& object);
     void Draw(const RoomObject& object);
-    bool EndFrame(const LobbyView& lobby, int hiddenSeat, bool showPlayerLinks);
+    bool EndFrame(const LobbyView& lobby, int hiddenSeat, bool showPlayerLinks,
+                  std::span<const RoomWorldLabel> labels, std::optional<RoomKeyHint> keyHint);
     RoomCamera Camera() const { return camera_; }
     std::optional<XMFLOAT3> PointOnPlane(POINT point, float height) const;
     std::optional<std::size_t> PlayerAt(POINT point) const;
@@ -102,7 +103,9 @@ private:
     const Material* ResolveMaterial(const RoomObject& object) const;
     std::vector<Mesh> LoadMeshResource(std::uint16_t id);
     std::optional<ViewportRay> Ray(POINT point) const;
-    void DrawPlayerLabels(const LobbyView& lobby, CXMMATRIX viewProjection, int hiddenSeat, bool showPlayerLinks);
+    void DrawOverlay(const LobbyView& lobby, CXMMATRIX viewProjection, int hiddenSeat, bool showPlayerLinks,
+                     std::span<const RoomWorldLabel> labels, std::optional<RoomKeyHint> keyHint);
+    void DrawKeyHint(const RoomKeyHint& hint);
     void DrawPlayerLinks(const LobbyView& lobby);
     void DrawLabel(std::wstring_view text, D2D1_RECT_F bounds, bool bubble);
     void LoadDefeatBadge();
@@ -136,6 +139,7 @@ private:
     ComPtr<ID2D1Factory> textFactory_;
     ComPtr<IDWriteFactory> writeFactory_;
     ComPtr<IDWriteTextFormat> textFormat_;
+    ComPtr<IDWriteTextFormat> iconFormat_;
     ComPtr<ID2D1RenderTarget> textTarget_;
     ComPtr<ID2D1SolidColorBrush> textBrush_;
     ComPtr<ID2D1SolidColorBrush> labelBrush_;
@@ -306,14 +310,17 @@ void RoomRenderer::Resources::CreateAssets()
     sphere_ = UploadMesh(MakeSphereMesh());
     constexpr std::uint16_t chessMeshes = IDR_CHESS_MESHES;
     meshAssets_.emplace(chessMeshes, LoadMeshResource(chessMeshes));
-    std::unordered_map<unsigned, ComPtr<ID3D11ShaderResourceView>> normalMaps;
+    std::unordered_map<unsigned, ComPtr<ID3D11ShaderResourceView>> textures;
+    const auto loadTexture = [&](unsigned id, DXGI_FORMAT format) {
+        auto [texture, inserted] = textures.try_emplace(id);
+        if (inserted) texture->second = LoadDds(id, format);
+        return texture->second;
+    };
     for (const auto& definition : RoomMaterialDefinitions) {
-        auto [normal, inserted] = normalMaps.try_emplace(definition.normal);
-        if (inserted) normal->second = LoadDds(definition.normal, DXGI_FORMAT_R8G8B8A8_UNORM);
         const XMFLOAT4 parameters{definition.roughness, definition.metalness, 0, 0};
         materials_[static_cast<std::size_t>(definition.slot)] = {
-            LoadDds(definition.albedo, DXGI_FORMAT_R8G8B8A8_UNORM_SRGB),
-            normal->second,
+            loadTexture(definition.albedo, DXGI_FORMAT_R8G8B8A8_UNORM_SRGB),
+            loadTexture(definition.normal, DXGI_FORMAT_R8G8B8A8_UNORM),
             Buffer(sizeof(parameters), D3D11_BIND_CONSTANT_BUFFER, &parameters)};
     }
     room_ = UploadObjects(MakeRoomObjects());
@@ -375,6 +382,11 @@ void RoomRenderer::Resources::CreateText()
     ComPtr<IDWriteInlineObject> ellipsis;
     Check(writeFactory_->CreateEllipsisTrimmingSign(textFormat_.Get(), ellipsis.GetAddressOf()), "Create label ellipsis");
     Check(textFormat_->SetTrimming(&trim, ellipsis.Get()), "Trim player labels");
+    Check(writeFactory_->CreateTextFormat(L"Segoe UI Emoji", nullptr, DWRITE_FONT_WEIGHT_NORMAL,
+        DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 29, L"ko-KR", iconFormat_.GetAddressOf()),
+        "Create key hint icon font");
+    Check(iconFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER), "Align key hint icon");
+    Check(iconFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER), "Align key hint icon vertically");
 }
 
 void RoomRenderer::Resources::CreateTextTarget()
@@ -633,8 +645,27 @@ void RoomRenderer::Resources::DrawPlayerLinks(const LobbyView& lobby)
     }
 }
 
-void RoomRenderer::Resources::DrawPlayerLabels(const LobbyView& lobby, CXMMATRIX viewProjection, int hiddenSeat,
-                                          bool showPlayerLinks)
+void RoomRenderer::Resources::DrawKeyHint(const RoomKeyHint& hint)
+{
+    const float center = static_cast<float>(width_) - 65;
+    const float bottom = static_cast<float>(height_) - 22;
+    const auto key = D2D1::RoundedRect(D2D1::RectF(center - 43, bottom - 29, center + 43, bottom), 6, 6);
+    const auto icon = D2D1::RectF(center - 27, bottom - 69, center + 27, bottom - 30);
+    labelBrush_->SetColor(D2D1::ColorF(0.09f, 0.075f, 0.064f, 0.92f));
+    textTarget_->FillRoundedRectangle(key, labelBrush_.Get());
+    textBrush_->SetColor(hint.enabled ? D2D1::ColorF(1.0f, 0.83f, 0.47f)
+                                     : D2D1::ColorF(0.70f, 0.67f, 0.62f));
+    textTarget_->DrawRoundedRectangle(key, textBrush_.Get(), 1.4f);
+    textTarget_->DrawText(hint.key.data(), static_cast<UINT32>(hint.key.size()), textFormat_.Get(), key.rect,
+                          textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+    const auto options = hint.enabled ? D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT : D2D1_DRAW_TEXT_OPTIONS_NONE;
+    textTarget_->DrawText(hint.icon.data(), static_cast<UINT32>(hint.icon.size()), iconFormat_.Get(), icon,
+                          textBrush_.Get(), options);
+}
+
+void RoomRenderer::Resources::DrawOverlay(const LobbyView& lobby, CXMMATRIX viewProjection, int hiddenSeat,
+                                          bool showPlayerLinks, std::span<const RoomWorldLabel> labels,
+                                          std::optional<RoomKeyHint> keyHint)
 {
     playerLinks_.clear();
     const auto* room = lobby.Room();
@@ -671,9 +702,21 @@ void RoomRenderer::Resources::DrawPlayerLabels(const LobbyView& lobby, CXMMATRIX
             }
         }
     }
+    for (const auto& label : labels) {
+        XMFLOAT4 clip;
+        XMStoreFloat4(&clip, XMVector4Transform(XMVectorSetW(XMLoadFloat3(&label.anchor), 1), viewProjection));
+        if (clip.w <= 0.05f || clip.z < 0 || clip.z > clip.w ||
+            std::abs(clip.x) > clip.w || std::abs(clip.y) > clip.w) continue;
+        const float halfWidth = std::min(label.width, static_cast<float>(width_)) * 0.5f;
+        const float x = std::clamp((0.5f + 0.5f * clip.x / clip.w) * static_cast<float>(width_),
+                                   halfWidth, static_cast<float>(width_) - halfWidth);
+        const float y = (0.5f - 0.5f * clip.y / clip.w) * static_cast<float>(height_);
+        DrawLabel(label.text, D2D1::RectF(x - halfWidth, y - 11, x + halfWidth, y + 11), label.highlighted);
+    }
     if (showPlayerLinks) {
         DrawPlayerLinks(lobby);
     }
+    if (keyHint) DrawKeyHint(*keyHint);
     const HRESULT result = textTarget_->EndDraw();
     if (result == D2DERR_RECREATE_TARGET) {
         CreateTextTarget();
@@ -752,9 +795,10 @@ void RoomRenderer::Resources::BeginFrame(const LobbyView& lobby, const RoomCamer
     boundPass_.reset();
 }
 
-bool RoomRenderer::Resources::EndFrame(const LobbyView& lobby, int hiddenSeat, bool showPlayerLinks)
+bool RoomRenderer::Resources::EndFrame(const LobbyView& lobby, int hiddenSeat, bool showPlayerLinks,
+                                       std::span<const RoomWorldLabel> labels, std::optional<RoomKeyHint> keyHint)
 {
-    DrawPlayerLabels(lobby, XMLoadFloat4x4(&viewProjection_), hiddenSeat, showPlayerLinks);
+    DrawOverlay(lobby, XMLoadFloat4x4(&viewProjection_), hiddenSeat, showPlayerLinks, labels, keyHint);
     const auto result = swapChain_->Present(1, 0);
     Check(result, "Present room frame");
     hasFrame_ = true;
@@ -860,9 +904,10 @@ void RoomRenderer::SetPipeline(RoomPass pass) { resources_->SetPipeline(pass); }
 void RoomRenderer::Draw(const Object& object) { resources_->Draw(object); }
 void RoomRenderer::Draw(const RoomObject& object) { resources_->Draw(object); }
 
-bool RoomRenderer::EndFrame(const LobbyView& lobby, int hiddenSeat, bool showPlayerLinks)
+bool RoomRenderer::EndFrame(const LobbyView& lobby, int hiddenSeat, bool showPlayerLinks,
+                            std::span<const RoomWorldLabel> labels, std::optional<RoomKeyHint> keyHint)
 {
-    return resources_->EndFrame(lobby, hiddenSeat, showPlayerLinks);
+    return resources_->EndFrame(lobby, hiddenSeat, showPlayerLinks, labels, keyHint);
 }
 
 RoomCamera RoomRenderer::Camera() const { return resources_->Camera(); }

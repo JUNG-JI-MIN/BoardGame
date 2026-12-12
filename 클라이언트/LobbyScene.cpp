@@ -1,4 +1,5 @@
 #include "LobbyScene.h"
+#include "HalliGalliScene.h"
 
 #include <algorithm>
 #include <cmath>
@@ -246,15 +247,22 @@ void LobbyScene::Update(float seconds)
 bool LobbyScene::Draw(RoomRenderer& renderer, const LobbyView& room) const
 {
     const auto* state = room.Room();
+    if (state && state->game == lobby::Game::HalliGalli) {
+        return DrawWorld(renderer, room, OrbitCamera(angle_), state->game, true, {HalliGalliTable()});
+    }
     return DrawWorld(renderer, room, OrbitCamera(angle_), state ? std::optional{state->game} : std::nullopt, true);
 }
 
 void LobbyScene::DrawPanel(HDC dc, RECT area, const LobbyView& room, const std::wstring& status) const
 {
     const auto* state = room.Room();
-    const bool ready = state && std::count_if(state->seats.begin(),
-        state->seats.begin() + lobby::PlaySeatLimit(state->game),
-        [](const auto& seat) { return seat.id != 0; }) >= lobby::DuelSeats;
+    const bool ready = state && lobby::HasEnoughPlayers(state->game, state->seats);
+    if (state && state->game == lobby::Game::HalliGalli) {
+        room.DrawPanel(dc, area, status, L"할리갈리 대기실",
+                       ready ? L"게임을 시작할 수 있습니다" : L"2명부터 시작할 수 있습니다",
+                       false, true, L"입장자 전원 플레이 · 카드 소진 시 탈락", L"");
+        return;
+    }
     const bool chess = state && state->game == lobby::Game::Chess;
     const bool uno = state && state->game == lobby::Game::Uno;
     room.DrawPanel(dc, area, status, uno ? L"프리즘 릴레이 대기실" : chess ? L"체스 대기실" : L"오목 대기실",

@@ -60,6 +60,8 @@ void Lobby::Handle(lobby::PlayerId id, std::string_view payload, bool local)
             Move(id, packet);
         } else if constexpr (std::is_same_v<Packet, C2S_UnoPlay> || std::is_same_v<Packet, C2S_UnoDraw>) {
             UnoAction(id, packet);
+        } else if constexpr (std::is_same_v<Packet, C2S_HalliGalliAction>) {
+            PlayHalliGalli(id, packet);
         }
     }, *request);
 }
@@ -105,6 +107,7 @@ void Lobby::Create(lobby::PlayerId id, lobby::C2S_CreateRoom packet)
     roomCreated_ = true;
     log_.Write(std::format("Client #{} created {} room {} (capacity {})", id,
                            settings.game == Game::Uno ? "Prism Relay" :
+                               settings.game == Game::HalliGalli ? "Halli Galli" :
                                settings.game == Game::Omok ? "Omok" : "Chess", code, settings.capacity));
     SendState(position->second);
 }
@@ -261,8 +264,7 @@ void Lobby::Start(lobby::PlayerId id)
         send_(id, S2C_Error{Error::GameInProgress});
         return;
     }
-    const auto activeEnd = room->seats.begin() + PlaySeatLimit(room->game);
-    if (std::count_if(room->seats.begin(), activeEnd, [](const Player& seat) { return seat.id != 0; }) < DuelSeats) {
+    if (!HasEnoughPlayers(room->game, room->seats)) {
         send_(id, S2C_Error{Error::NeedTwoPlayers});
         return;
     }
@@ -272,6 +274,9 @@ void Lobby::Start(lobby::PlayerId id)
     } else if (room->game == Game::Uno) {
         room->match.emplace<uno::Match>(room->seats, random_());
         log_.Write(std::format("Prism Relay started in room {}", room->code));
+    } else if (room->game == Game::HalliGalli) {
+        room->match.emplace<halli_galli::Match>(room->seats, nextHalliGalliMatchId_++, random_());
+        log_.Write(std::format("Halli Galli started in room {}", room->code));
     } else {
         room->match.emplace<chess_game::Match>();
         log_.Write(std::format("Chess started in room {}", room->code));
@@ -362,6 +367,23 @@ void Lobby::UnoAction(lobby::PlayerId id, const std::variant<lobby::C2S_UnoPlay,
     }
 }
 
+void Lobby::PlayHalliGalli(lobby::PlayerId id, const lobby::C2S_HalliGalliAction& packet)
+{
+    using namespace lobby;
+    auto* room = FindRoom(id);
+    auto* match = room ? std::get_if<halli_galli::Match>(&room->match) : nullptr;
+    const auto rejection = match ? match->Play(id, packet) : HalliGalliRejection::NoMatch;
+    if (rejection) {
+        send_(id, S2C_HalliGalliRejected{packet.matchId, packet.revision, *rejection});
+        return;
+    }
+    SendBoard(*room);
+    if (match->Finished()) {
+        log_.Write(std::format("Halli Galli finished in room {} (winner #{})", room->code,
+                               match->State().seats[match->State().winner].id));
+    }
+}
+
 void Lobby::ReturnToLobby(lobby::PlayerId id)
 {
     using namespace lobby;
@@ -377,6 +399,8 @@ void Lobby::ReturnToLobby(lobby::PlayerId id)
             return match.State().result == ChessResult::Playing;
         } else if constexpr (std::is_same_v<Match, uno::Match>) {
             return match.State().turn != 0;
+        } else if constexpr (std::is_same_v<Match, halli_galli::Match>) {
+            return !match.Finished();
         } else {
             return false;
         }

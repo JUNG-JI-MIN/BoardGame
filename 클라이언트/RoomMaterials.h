@@ -7,7 +7,12 @@
 enum class RoomMaterial : std::size_t {
     Oak, Walnut, Planks, Brick, Plaster, Brass, Felt, Stone,
     UnoZero, UnoOne, UnoTwo, UnoThree, UnoFour, UnoFive, UnoSix, UnoSeven, UnoLeap, UnoReverse, UnoPrism,
-    UnoBack, UnoSubmit, UnoPrevious, UnoNext, UnoPass, Count
+    UnoBack, UnoSubmit, UnoPrevious, UnoNext, UnoPass,
+    HalliCardBack, HalliWatermelon1, HalliWatermelon2, HalliWatermelon3, HalliBanana1, HalliBanana2, HalliBanana3,
+    HalliGrape1, HalliGrape2, HalliGrape3, HalliStarfruit1, HalliStarfruit2, HalliStarfruit3,
+    HalliWatermelon4, HalliWatermelon5, HalliBanana4, HalliBanana5,
+    HalliGrape4, HalliGrape5, HalliStarfruit4, HalliStarfruit5,
+    Count
 };
 
 struct MaterialDefinition {
@@ -40,5 +45,26 @@ inline constexpr MaterialDefinition RoomMaterialDefinitions[]{
     {RoomMaterial::UnoPrevious, IDR_PRISM_RELAY_PREVIOUS, IDR_PRISM_RELAY_NORMAL, 0.74f, 0.0f},
     {RoomMaterial::UnoNext, IDR_PRISM_RELAY_NEXT, IDR_PRISM_RELAY_NORMAL, 0.74f, 0.0f},
     {RoomMaterial::UnoPass, IDR_PRISM_RELAY_PASS, IDR_PRISM_RELAY_NORMAL, 0.74f, 0.0f},
+    {RoomMaterial::HalliCardBack, IDR_HALLI_CARD_BACK, IDR_HALLI_CARD_NORMAL, 0.73f, 0.0f},
+    {RoomMaterial::HalliWatermelon1, IDR_HALLI_WATERMELON_1, IDR_HALLI_CARD_NORMAL, 0.73f, 0.0f},
+    {RoomMaterial::HalliWatermelon2, IDR_HALLI_WATERMELON_2, IDR_HALLI_CARD_NORMAL, 0.73f, 0.0f},
+    {RoomMaterial::HalliWatermelon3, IDR_HALLI_WATERMELON_3, IDR_HALLI_CARD_NORMAL, 0.73f, 0.0f},
+    {RoomMaterial::HalliBanana1, IDR_HALLI_BANANA_1, IDR_HALLI_CARD_NORMAL, 0.73f, 0.0f},
+    {RoomMaterial::HalliBanana2, IDR_HALLI_BANANA_2, IDR_HALLI_CARD_NORMAL, 0.73f, 0.0f},
+    {RoomMaterial::HalliBanana3, IDR_HALLI_BANANA_3, IDR_HALLI_CARD_NORMAL, 0.73f, 0.0f},
+    {RoomMaterial::HalliGrape1, IDR_HALLI_GRAPE_1, IDR_HALLI_CARD_NORMAL, 0.73f, 0.0f},
+    {RoomMaterial::HalliGrape2, IDR_HALLI_GRAPE_2, IDR_HALLI_CARD_NORMAL, 0.73f, 0.0f},
+    {RoomMaterial::HalliGrape3, IDR_HALLI_GRAPE_3, IDR_HALLI_CARD_NORMAL, 0.73f, 0.0f},
+    {RoomMaterial::HalliStarfruit1, IDR_HALLI_STARFRUIT_1, IDR_HALLI_CARD_NORMAL, 0.73f, 0.0f},
+    {RoomMaterial::HalliStarfruit2, IDR_HALLI_STARFRUIT_2, IDR_HALLI_CARD_NORMAL, 0.73f, 0.0f},
+    {RoomMaterial::HalliStarfruit3, IDR_HALLI_STARFRUIT_3, IDR_HALLI_CARD_NORMAL, 0.73f, 0.0f},
+    {RoomMaterial::HalliWatermelon4, IDR_HALLI_WATERMELON_4, IDR_HALLI_CARD_NORMAL, 0.73f, 0.0f},
+    {RoomMaterial::HalliWatermelon5, IDR_HALLI_WATERMELON_5, IDR_HALLI_CARD_NORMAL, 0.73f, 0.0f},
+    {RoomMaterial::HalliBanana4, IDR_HALLI_BANANA_4, IDR_HALLI_CARD_NORMAL, 0.73f, 0.0f},
+    {RoomMaterial::HalliBanana5, IDR_HALLI_BANANA_5, IDR_HALLI_CARD_NORMAL, 0.73f, 0.0f},
+    {RoomMaterial::HalliGrape4, IDR_HALLI_GRAPE_4, IDR_HALLI_CARD_NORMAL, 0.73f, 0.0f},
+    {RoomMaterial::HalliGrape5, IDR_HALLI_GRAPE_5, IDR_HALLI_CARD_NORMAL, 0.73f, 0.0f},
+    {RoomMaterial::HalliStarfruit4, IDR_HALLI_STARFRUIT_4, IDR_HALLI_CARD_NORMAL, 0.73f, 0.0f},
+    {RoomMaterial::HalliStarfruit5, IDR_HALLI_STARFRUIT_5, IDR_HALLI_CARD_NORMAL, 0.73f, 0.0f},
 };
 static_assert(std::size(RoomMaterialDefinitions) == static_cast<std::size_t>(RoomMaterial::Count));

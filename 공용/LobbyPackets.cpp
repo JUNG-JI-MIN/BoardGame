@@ -11,7 +11,10 @@ namespace {
 
 using Type = PacketType;
 
-bool SupportedGame(Game game) { return game == Game::Omok || game == Game::Chess || game == Game::Uno; }
+bool SupportedGame(Game game)
+{
+    return game == Game::Omok || game == Game::Chess || game == Game::Uno || game == Game::HalliGalli;
+}
 
 bool ValidSettings(const RoomSettings& settings)
 {
@@ -157,6 +160,11 @@ std::string Encode(const Request& request)
         } else if constexpr (std::is_same_v<Packet, C2S_UnoDraw>) {
             writer.TypeByte(Type::UnoDraw);
             writer.Number(packet.revision);
+        } else if constexpr (std::is_same_v<Packet, C2S_HalliGalliAction>) {
+            writer.TypeByte(Type::HalliGalliAction);
+            writer.Number(packet.matchId);
+            writer.Number(packet.revision);
+            writer.Byte(static_cast<std::uint8_t>(packet.action));
         }
     }, request);
     return std::move(writer.bytes);
@@ -232,6 +240,31 @@ std::string Encode(const Reply& reply)
             writer.Number(packet.revision);
             writer.Byte(static_cast<std::uint8_t>(packet.cards.size()));
             for (const auto card : packet.cards) WriteCard(writer, card);
+        } else if constexpr (std::is_same_v<Packet, S2C_HalliGalliState>) {
+            writer.TypeByte(Type::HalliGalliState);
+            writer.Number(packet.matchId);
+            writer.Number(packet.revision);
+            writer.Number(packet.round);
+            writer.Byte(HalliGalliTarget); // Keep the existing Halli Galli state layout.
+            writer.Byte(packet.turn);
+            writer.Byte(packet.winner);
+            writer.Byte(packet.actor);
+            writer.Byte(packet.ringer);
+            writer.Byte(static_cast<std::uint8_t>(packet.lastAction));
+            writer.Byte(packet.bellOpen ? 1 : 0);
+            writer.Byte(packet.correctRing ? 1 : 0);
+            for (const auto& seat : packet.seats) {
+                writer.Number(seat.id);
+                writer.Byte(seat.remaining);
+                writer.Byte(seat.pileSize);
+                writer.Byte(static_cast<std::uint8_t>(seat.face.fruit));
+                writer.Byte(seat.face.amount);
+            }
+        } else if constexpr (std::is_same_v<Packet, S2C_HalliGalliRejected>) {
+            writer.TypeByte(Type::HalliGalliRejected);
+            writer.Number(packet.matchId);
+            writer.Number(packet.revision);
+            writer.Byte(static_cast<std::uint8_t>(packet.reason));
         }
     }, reply);
     return std::move(writer.bytes);
@@ -282,6 +315,13 @@ std::optional<Request> DecodeRequest(std::string_view payload)
         break;
     }
     case Type::UnoDraw: request = C2S_UnoDraw{reader.Number()}; break;
+    case Type::HalliGalliAction: {
+        const C2S_HalliGalliAction action{reader.Number(), reader.Number(),
+                                         static_cast<HalliGalliAction>(reader.Byte())};
+        if (action.matchId == 0 || action.action > HalliGalliAction::Ring) return std::nullopt;
+        request = action;
+        break;
+    }
     default: return std::nullopt;
     }
     if (!reader.Done()) {
@@ -318,11 +358,9 @@ std::optional<Reply> DecodeReply(std::string_view payload)
             return id != 0 && std::any_of(state.seats.begin(), state.seats.end(),
                 [id](const Player& seat) { return seat.id == id; });
         };
-        const auto activeEnd = state.seats.begin() + PlaySeatLimit(state.game);
-        const auto participants = std::count_if(state.seats.begin(), activeEnd,
-            [](const Player& seat) { return seat.id != 0; });
         if (state.code < MinRoomCode || state.code > MaxRoomCode || state.seats.front().id != state.host ||
-            !hasPlayer(state.host) || !hasPlayer(state.self) || (state.playing && participants < DuelSeats)) {
+            !hasPlayer(state.host) || !hasPlayer(state.self) ||
+            (state.playing && !HasEnoughPlayers(state.game, state.seats))) {
             return std::nullopt;
         }
         reply = std::move(state);
@@ -439,6 +477,76 @@ std::optional<Reply> DecodeReply(std::string_view payload)
             hand.cards.push_back(*card);
         }
         reply = std::move(hand);
+        break;
+    }
+    case Type::HalliGalliState: {
+        S2C_HalliGalliState state;
+        state.matchId = reader.Number();
+        state.revision = reader.Number();
+        state.round = reader.Number();
+        const auto target = reader.Byte();
+        state.turn = reader.Byte();
+        state.winner = reader.Byte();
+        state.actor = reader.Byte();
+        state.ringer = reader.Byte();
+        state.lastAction = static_cast<HalliGalliAction>(reader.Byte());
+        const auto open = reader.Byte();
+        const auto correct = reader.Byte();
+        if (state.matchId == 0 || state.round == 0 || target != HalliGalliTarget ||
+            state.lastAction > HalliGalliAction::Ring || open > 1 || correct > 1) return std::nullopt;
+        state.bellOpen = open != 0;
+        state.correctRing = correct != 0;
+        int totalCards = 0;
+        int pileCards = 0;
+        int participants = 0;
+        for (std::size_t index = 0; index < state.seats.size(); ++index) {
+            auto& seat = state.seats[index];
+            seat = {reader.Number(), reader.Byte(), reader.Byte(),
+                    {static_cast<HalliGalliFruit>(reader.Byte()), reader.Byte()}};
+            if (seat.remaining > HalliGalliMaxCards || seat.pileSize > HalliGalliMaxCards ||
+                seat.face.fruit > HalliGalliFruit::Starfruit || seat.face.amount > HalliGalliMaxAmount ||
+                (seat.face.fruit == HalliGalliFruit::None) != (seat.face.amount == 0) ||
+                (seat.pileSize == 0) != (seat.face.amount == 0) ||
+                (seat.id == 0 && (seat.remaining != 0 || seat.pileSize != 0)) ||
+                (seat.id != 0 && std::any_of(state.seats.begin(), state.seats.begin() + index,
+                    [&](const auto& previous) { return previous.id == seat.id; }))) return std::nullopt;
+            totalCards += seat.remaining + seat.pileSize;
+            pileCards += seat.pileSize;
+            if (seat.id != 0) ++participants;
+        }
+        if (participants < DuelSeats || totalCards > participants * HalliGalliDeckSize) return std::nullopt;
+        const auto occupied = [&](std::uint8_t seat) {
+            return seat < state.seats.size() && state.seats[seat].id != 0;
+        };
+        const auto active = [&](std::uint8_t seat) {
+            return occupied(seat) && state.seats[seat].CanPlay();
+        };
+        const auto count = std::count_if(state.seats.begin(), state.seats.end(),
+                                         [](const auto& seat) { return seat.CanPlay(); });
+        const bool hasFace = std::any_of(state.seats.begin(), state.seats.end(), [](const auto& seat) {
+            return seat.CanPlay() && seat.pileSize != 0;
+        });
+        if ((state.winner == HalliGalliNoSeat ? count < 2 || !active(state.turn)
+                                             : count != 1 || !active(state.winner) ||
+                                               state.turn != HalliGalliNoSeat || state.bellOpen) ||
+            (state.actor == HalliGalliNoSeat ? state.revision != 0 : !occupied(state.actor) || state.revision == 0) ||
+            (state.ringer == HalliGalliNoSeat ? state.correctRing : !occupied(state.ringer)) ||
+            (state.lastAction == HalliGalliAction::Flip && state.actor != HalliGalliNoSeat &&
+             state.seats[state.actor].pileSize == 0) ||
+            (state.bellOpen && (!hasFace || state.actor == HalliGalliNoSeat ||
+                                state.lastAction != HalliGalliAction::Flip)) ||
+            (state.lastAction == HalliGalliAction::Ring && (state.actor == HalliGalliNoSeat || state.actor != state.ringer ||
+                                                          (state.correctRing && pileCards != 0)))) {
+            return std::nullopt;
+        }
+        reply = state;
+        break;
+    }
+    case Type::HalliGalliRejected: {
+        const S2C_HalliGalliRejected rejection{reader.Number(), reader.Number(),
+                                              static_cast<HalliGalliRejection>(reader.Byte())};
+        if (rejection.matchId == 0 || rejection.reason > HalliGalliRejection::BellClosed) return std::nullopt;
+        reply = rejection;
         break;
     }
     default: return std::nullopt;

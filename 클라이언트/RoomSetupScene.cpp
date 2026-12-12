@@ -7,19 +7,19 @@
 #include <windowsx.h>
 
 namespace {
-constexpr LONG Width = 630;
+constexpr LONG Width = 824;
 constexpr LONG Height = 467;
 constexpr wchar_t ClassName[] = L"BoardGameRoomSetup";
-constexpr std::array Modes{lobby::Game::Omok, lobby::Game::Chess, lobby::Game::Uno};
-constexpr std::array ModeNames{L"오목", L"체스", L"프리즘 릴레이"};
+constexpr std::array Modes{lobby::Game::Omok, lobby::Game::Chess, lobby::Game::Uno, lobby::Game::HalliGalli};
+constexpr std::array ModeNames{L"오목", L"체스", L"프리즘 릴레이", L"할리갈리"};
 constexpr std::array Rules{lobby::NoDoubleThree, lobby::NoDoubleFour, lobby::NoOverline};
 constexpr std::array RuleNames{L"흑 삼삼", L"흑 사사", L"흑 장목"};
 constexpr COLORREF Canvas = RGB(25, 23, 23);
 constexpr COLORREF Text = RGB(248, 233, 213);
 constexpr COLORREF Muted = RGB(182, 158, 140);
 constexpr COLORREF Gold = RGB(234, 176, 112);
-constexpr RECT CloseButton{337, 410, 451, 445};
-constexpr RECT ApplyButton{464, 410, 602, 445};
+constexpr RECT CloseButton{Width - 293, 410, Width - 179, 445};
+constexpr RECT ApplyButton{Width - 166, 410, Width - 28, 445};
 
 RECT ModeTile(int index) { return {28 + 194 * index, 90, 214 + 194 * index, 234}; }
 RECT SeatTile(int index) { return {28 + 75 * index, 273, 94 + 75 * index, 305}; }
@@ -75,6 +75,15 @@ void DrawBoard(HDC dc, RECT tile, int index, bool active)
         Round(dc, {x + 12, y + 9, x + 64, y + 83}, Tint(RGB(62, 155, 131), active), Tint(Gold, active));
         Round(dc, {x + 42, y + 20, x + 94, y + 94}, Tint(RGB(209, 102, 81), active), Tint(Gold, active));
         Label(dc, {x + 42, y + 20, x + 94, y + 94}, L"◇", Tint(RGB(255, 235, 192), active), DT_CENTER);
+    } else if (Modes[index] == lobby::Game::HalliGalli) {
+        Round(dc, {x + 14, y + 19, x + 58, y + 82}, Tint(RGB(253, 231, 188), active),
+              Tint(RGB(252, 206, 140), active));
+        Round(dc, {x + 50, y + 27, x + 94, y + 90}, Tint(RGB(250, 237, 201), active),
+              Tint(RGB(252, 206, 140), active));
+        Round(dc, {x + 23, y + 38, x + 47, y + 62}, Tint(RGB(222, 94, 76), active),
+              Tint(RGB(175, 73, 54), active), 24);
+        Round(dc, {x + 60, y + 51, x + 84, y + 75}, Tint(RGB(143, 159, 83), active),
+              Tint(RGB(98, 120, 61), active), 24);
     } else if (Modes[index] == lobby::Game::Chess) {
         for (int rank = 0; rank < 8; ++rank) {
             for (int file = 0; file < 8; ++file) {
@@ -161,10 +170,10 @@ struct SetupWindow {
     {
         Fill(dc, {0, 0, Width, Height}, Canvas);
         const auto oldFont = SelectObject(dc, heading);
-        Label(dc, {28, 20, 602, 55}, editing ? L"방 설정" : L"새 보드게임 방", Text);
+        Label(dc, {28, 20, Width - 28, 55}, editing ? L"방 설정" : L"새 보드게임 방", Text);
         SelectObject(dc, regular);
         Label(dc, {28, 60, 602, 83}, L"게임 종류", Muted);
-        Label(dc, {350, 60, 602, 83}, L"← → 또는 마우스 휠", Muted, DT_RIGHT);
+        Label(dc, {350, 60, Width - 28, 83}, L"← → 또는 마우스 휠", Muted, DT_RIGHT);
         for (int index = 0; index < static_cast<int>(Modes.size()); ++index) {
             const auto tile = ModeTile(index);
             const bool active = Modes[index] == settings.game;
@@ -173,7 +182,7 @@ struct SetupWindow {
             Label(dc, {tile.left, tile.top + 79, tile.right, tile.top + 103},
                   ModeNames[index], active ? Text : Muted, DT_CENTER);
             Label(dc, {tile.left, tile.top + 103, tile.right, tile.bottom - 5},
-                  Modes[index] == lobby::Game::Uno ? L"플레이 2~6인" : L"플레이 2인", active ? Gold : Muted, DT_CENTER);
+                  lobby::PlaySeatLimit(Modes[index]) > lobby::DuelSeats ? L"플레이 2~6인" : L"플레이 2인", active ? Gold : Muted, DT_CENTER);
         }
         Label(dc, {28, 244, 602, 267}, L"방 정원", Text);
         for (int count = lobby::DuelSeats; count <= lobby::MaxRoomSeats; ++count) {
@@ -185,7 +194,7 @@ struct SetupWindow {
             Label(dc, tile, std::to_wstring(count) + L"명", color, DT_CENTER);
         }
         const auto spectators = settings.capacity - lobby::DuelSeats;
-        const auto seats = settings.game == lobby::Game::Uno ? L"입장한 모든 사람이 플레이 (최소 2명)" :
+        const auto seats = lobby::PlaySeatLimit(settings.game) > lobby::DuelSeats ? L"입장한 모든 사람이 플레이 (최소 2명)" :
                            spectators == 0 ? L"플레이 2명" :
                            L"플레이 2명 · 관전 " + std::to_wstring(spectators) + L"명";
         Label(dc, {28, 312, 602, 338}, seats, Muted);

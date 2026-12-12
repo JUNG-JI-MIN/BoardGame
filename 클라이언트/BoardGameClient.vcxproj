@@ -36,6 +36,7 @@
     <ClCompile Include="ClientOptions.cpp" />
     <ClCompile Include="ChessScene.cpp" />
     <ClCompile Include="UnoScene.cpp" />
+    <ClCompile Include="HalliGalliScene.cpp" />
     <ClCompile Include="LobbyScene.cpp" />
     <ClCompile Include="OmokScene.cpp" />
     <ClCompile Include="Scene.cpp" />
@@ -56,6 +57,7 @@
     <ClInclude Include="ClientOptions.h" />
     <ClInclude Include="ChessScene.h" />
     <ClInclude Include="UnoScene.h" />
+    <ClInclude Include="HalliGalliScene.h" />
     <ClInclude Include="LobbyScene.h" />
     <ClInclude Include="Scene.h" />
     <ClInclude Include="OmokScene.h" />
@@ -120,5 +122,27 @@
     <None Include="..\Textures\PrismRelay_Previous.dds" />
     <None Include="..\Textures\PrismRelay_Next.dds" />
     <None Include="..\Textures\PrismRelay_Pass.dds" />
+    <None Include="..\Textures\Halli_CardBack_Albedo.dds" />
+    <None Include="..\Textures\Halli_Watermelon_1_Albedo.dds" />
+    <None Include="..\Textures\Halli_Watermelon_2_Albedo.dds" />
+    <None Include="..\Textures\Halli_Watermelon_3_Albedo.dds" />
+    <None Include="..\Textures\Halli_Banana_1_Albedo.dds" />
+    <None Include="..\Textures\Halli_Banana_2_Albedo.dds" />
+    <None Include="..\Textures\Halli_Banana_3_Albedo.dds" />
+    <None Include="..\Textures\Halli_Grape_1_Albedo.dds" />
+    <None Include="..\Textures\Halli_Grape_2_Albedo.dds" />
+    <None Include="..\Textures\Halli_Grape_3_Albedo.dds" />
+    <None Include="..\Textures\Halli_Starfruit_1_Albedo.dds" />
+    <None Include="..\Textures\Halli_Starfruit_2_Albedo.dds" />
+    <None Include="..\Textures\Halli_Starfruit_3_Albedo.dds" />
+    <None Include="..\Textures\Halli_Card_Normal.dds" />
+    <None Include="..\Textures\Halli_Watermelon_4_Albedo.dds" />
+    <None Include="..\Textures\Halli_Watermelon_5_Albedo.dds" />
+    <None Include="..\Textures\Halli_Banana_4_Albedo.dds" />
+    <None Include="..\Textures\Halli_Banana_5_Albedo.dds" />
+    <None Include="..\Textures\Halli_Grape_4_Albedo.dds" />
+    <None Include="..\Textures\Halli_Grape_5_Albedo.dds" />
+    <None Include="..\Textures\Halli_Starfruit_4_Albedo.dds" />
+    <None Include="..\Textures\Halli_Starfruit_5_Albedo.dds" />
   </ItemGroup>
 </Project>
