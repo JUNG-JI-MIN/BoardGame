@@ -13,7 +13,8 @@ using Type = PacketType;
 
 bool SupportedGame(Game game)
 {
-    return game == Game::Omok || game == Game::Chess || game == Game::Uno || game == Game::HalliGalli;
+    return game == Game::Omok || game == Game::Chess || game == Game::Uno || game == Game::HalliGalli ||
+           game == Game::Rummikub;
 }
 
 bool ValidSettings(const RoomSettings& settings)
@@ -111,6 +112,42 @@ std::optional<UnoCard> ReadCard(Reader& reader)
     return card;
 }
 
+void WriteRummikubLayout(Writer& writer, const RummikubLayout& layout)
+{
+    if (layout.size() > RummikubTileCount) {
+        throw std::length_error("Too many Rummikub rows");
+    }
+    writer.Byte(static_cast<std::uint8_t>(layout.size()));
+    for (const auto& meld : layout) {
+        if (meld.size() > RummikubMeldLimit) {
+            throw std::length_error("Too many tiles in a Rummikub row");
+        }
+        writer.Byte(static_cast<std::uint8_t>(meld.size()));
+        for (const auto tile : meld) writer.Byte(tile);
+    }
+}
+
+bool ReadRummikubLayout(Reader& reader, RummikubLayout& layout, bool confirmed)
+{
+    const std::size_t rows = reader.Byte();
+    if (rows > (confirmed ? RummikubTileCount / 3 : RummikubTileCount)) return false;
+    std::size_t tiles = 0;
+    std::array<bool, RummikubTileCount> seen{};
+    for (std::size_t row = 0; row < rows; ++row) {
+        const std::size_t size = reader.Byte();
+        tiles += size;
+        if (size < (confirmed ? 3u : 1u) || size > RummikubMeldLimit || tiles > RummikubTileCount) return false;
+        auto& meld = layout.emplace_back();
+        for (std::size_t index = 0; index < size; ++index) {
+            const auto tile = reader.Byte();
+            if (tile >= RummikubTileCount || (confirmed && seen[tile])) return false;
+            seen[tile] = true;
+            meld.push_back(tile);
+        }
+    }
+    return true;
+}
+
 }
 
 std::string Encode(const Request& request)
@@ -165,6 +202,13 @@ std::string Encode(const Request& request)
             writer.Number(packet.matchId);
             writer.Number(packet.revision);
             writer.Byte(static_cast<std::uint8_t>(packet.action));
+        } else if constexpr (std::is_same_v<Packet, C2S_RummikubDraw>) {
+            writer.TypeByte(Type::RummikubDraw);
+            writer.Number(packet.revision);
+        } else if constexpr (std::is_same_v<Packet, C2S_RummikubSubmit>) {
+            writer.TypeByte(Type::RummikubSubmit);
+            writer.Number(packet.revision);
+            WriteRummikubLayout(writer, packet.table);
         }
     }, request);
     return std::move(writer.bytes);
@@ -265,6 +309,24 @@ std::string Encode(const Reply& reply)
             writer.Number(packet.matchId);
             writer.Number(packet.revision);
             writer.Byte(static_cast<std::uint8_t>(packet.reason));
+        } else if constexpr (std::is_same_v<Packet, S2C_RummikubState>) {
+            writer.TypeByte(Type::RummikubState);
+            writer.Number(packet.revision);
+            writer.Number(packet.turn);
+            writer.Number(packet.winner);
+            writer.Byte(packet.poolCount);
+            for (const auto& player : packet.players) {
+                writer.Number(player.id);
+                writer.Byte(player.rackCount);
+            }
+            WriteRummikubLayout(writer, packet.table);
+        } else if constexpr (std::is_same_v<Packet, S2C_RummikubRack>) {
+            if (packet.tiles.size() > RummikubTileCount) throw std::length_error("Too many rack tiles");
+            writer.TypeByte(Type::RummikubRack);
+            writer.Number(packet.revision);
+            writer.Byte(packet.opened ? 1 : 0);
+            writer.Byte(static_cast<std::uint8_t>(packet.tiles.size()));
+            for (const auto tile : packet.tiles) writer.Byte(tile);
         }
     }, reply);
     return std::move(writer.bytes);
@@ -320,6 +382,13 @@ std::optional<Request> DecodeRequest(std::string_view payload)
                                          static_cast<HalliGalliAction>(reader.Byte())};
         if (action.matchId == 0 || action.action > HalliGalliAction::Ring) return std::nullopt;
         request = action;
+        break;
+    }
+    case Type::RummikubDraw: request = C2S_RummikubDraw{reader.Number()}; break;
+    case Type::RummikubSubmit: {
+        C2S_RummikubSubmit submit{reader.Number(), {}};
+        if (!ReadRummikubLayout(reader, submit.table, false)) return std::nullopt;
+        request = std::move(submit);
         break;
     }
     default: return std::nullopt;
@@ -394,7 +463,7 @@ std::optional<Reply> DecodeReply(std::string_view payload)
     }
     case Type::Error: {
         const auto code = static_cast<Error>(reader.Byte());
-        if (code < Error::InvalidPacket || code > Error::StaleUnoTurn) {
+        if (code < Error::InvalidPacket || code > Error::RummikubStale) {
             return std::nullopt;
         }
         reply = S2C_Error{code};
@@ -547,6 +616,55 @@ std::optional<Reply> DecodeReply(std::string_view payload)
                                               static_cast<HalliGalliRejection>(reader.Byte())};
         if (rejection.matchId == 0 || rejection.reason > HalliGalliRejection::BellClosed) return std::nullopt;
         reply = rejection;
+        break;
+    }
+    case Type::RummikubState: {
+        S2C_RummikubState state;
+        state.revision = reader.Number();
+        state.turn = reader.Number();
+        state.winner = reader.Number();
+        state.poolCount = reader.Byte();
+        std::size_t total = state.poolCount;
+        std::size_t players = 0;
+        for (auto& player : state.players) {
+            player = {reader.Number(), reader.Byte()};
+            if (player.id == 0) {
+                if (player.rackCount != 0) return std::nullopt;
+                continue;
+            }
+            if (std::count_if(state.players.begin(), state.players.end(), [&](const auto& seat) {
+                    return seat.id == player.id;
+                }) != 1) return std::nullopt;
+            ++players;
+            total += player.rackCount;
+        }
+        const auto includes = [&](PlayerId id) {
+            return id == 0 || std::any_of(state.players.begin(), state.players.end(),
+                                          [id](const auto& player) { return player.id == id; });
+        };
+        if (state.revision == 0 || players < DuelSeats || (state.turn != 0 && state.winner != 0) ||
+            !includes(state.turn) || !includes(state.winner) ||
+            !ReadRummikubLayout(reader, state.table, true)) return std::nullopt;
+        for (const auto& meld : state.table) total += meld.size();
+        if (total != RummikubTileCount) return std::nullopt;
+        reply = std::move(state);
+        break;
+    }
+    case Type::RummikubRack: {
+        S2C_RummikubRack rack;
+        rack.revision = reader.Number();
+        const auto opened = reader.Byte();
+        const std::size_t count = reader.Byte();
+        if (rack.revision == 0 || opened > 1 || count > RummikubTileCount) return std::nullopt;
+        rack.opened = opened != 0;
+        std::array<bool, RummikubTileCount> seen{};
+        for (std::size_t index = 0; index < count; ++index) {
+            const auto tile = reader.Byte();
+            if (tile >= RummikubTileCount || seen[tile]) return std::nullopt;
+            seen[tile] = true;
+            rack.tiles.push_back(tile);
+        }
+        reply = std::move(rack);
         break;
     }
     default: return std::nullopt;

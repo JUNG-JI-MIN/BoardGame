@@ -103,6 +103,19 @@ void TableFocus::Apply(const lobby::S2C_PlayerLook& look)
     }
 }
 
+void TableFocus::ApplySeats(std::span<const lobby::Player> players)
+{
+    if (players.size() != players_.size()) return;
+    for (std::size_t index = 0; index < players_.size(); ++index) {
+        if (players_[index] == players[index].id) continue;
+        players_[index] = players[index].id;
+        poses_[index] = {};
+        targetPoses_[index] = {};
+        SetGaze(index, 0);
+    }
+    if (target_ != 0 && Index(target_) == players_.size()) Select(0);
+}
+
 void TableFocus::LookAtDefeated(lobby::PlayerId player)
 {
     const auto index = Index(player);

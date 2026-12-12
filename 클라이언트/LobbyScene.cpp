@@ -81,6 +81,10 @@ void LobbyView::SetState(lobby::S2C_RoomState room)
         lookLabels_[index] = seat.id != 0 ? name + L" 보기" : L"";
         if (seat.id == room.host) name += L" · 방장";
         if (seat.id == room.self) name += L" · 나";
+        if (room.game == lobby::Game::Rummikub && seat.id != 0) {
+            if (room.playing) name = std::to_wstring(index + 1) + L"번 " + name;
+            else if (index >= lobby::PlaySeatLimit(room.game)) name += L" · 관전";
+        }
         seatLabels_[index] = std::move(name);
     }
     std::erase_if(bubbles_, [&](const Bubble& bubble) {
@@ -261,6 +265,15 @@ void LobbyScene::DrawPanel(HDC dc, RECT area, const LobbyView& room, const std::
         room.DrawPanel(dc, area, status, L"할리갈리 대기실",
                        ready ? L"게임을 시작할 수 있습니다" : L"2명부터 시작할 수 있습니다",
                        false, true, L"입장자 전원 플레이 · 카드 소진 시 탈락", L"");
+        return;
+    }
+    if (state && state->game == lobby::Game::Rummikub) {
+        const auto players = std::min<std::size_t>(state->capacity, lobby::PlaySeatLimit(state->game));
+        const auto spectators = state->capacity - players;
+        auto detail = L"플레이 최대 " + std::to_wstring(players) + L"명";
+        if (spectators) detail += L" · 관전 " + std::to_wstring(spectators) + L"석";
+        room.DrawPanel(dc, area, status, L"숫자 공방 대기실",
+                       ready ? L"게임을 시작할 수 있습니다" : L"플레이어 2명부터 시작", false, true, detail, L"");
         return;
     }
     const bool chess = state && state->game == lobby::Game::Chess;

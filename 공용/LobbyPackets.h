@@ -28,11 +28,19 @@ inline constexpr std::uint8_t AllOmokRestrictions = NoDoubleThree | NoDoubleFour
 enum class Stone : std::uint8_t { Empty, Black, White };
 using OmokBoard = std::array<Stone, OmokSize * OmokSize>;
 
-enum class Game : std::uint8_t { Omok = 1, Chess = 2, Uno = 3, HalliGalli = 4 };
+enum class Game : std::uint8_t { Omok = 1, Chess = 2, Uno = 3, HalliGalli = 4, Rummikub = 5 };
+inline constexpr std::uint8_t RummikubSeats = 4;
 constexpr std::size_t PlaySeatLimit(Game game)
 {
+    if (game == Game::Rummikub) return RummikubSeats;
     return game == Game::Uno || game == Game::HalliGalli ? MaxRoomSeats : DuelSeats;
 }
+
+constexpr bool IsPlayingSeat(Game game, std::size_t seat)
+{
+    return seat < PlaySeatLimit(game);
+}
+
 struct RoomSettings {
     Game game = Game::Omok;
     std::uint8_t capacity = DuelSeats;
@@ -52,17 +60,20 @@ enum class PacketType : std::uint8_t {
     CreateRoom = 1, JoinRoom = 2, LeaveRoom = 3, SendChat = 4,
     ConfigureRoom = 5, StartGame = 6, PlaceStone = 7, ReturnToLobby = 8, TableLook = 9, ChessMove = 10,
     HalliGalliAction = 30,
+    RummikubDraw = 40, RummikubSubmit = 41,
     RoomState = 101, LeftRoom = 102, Chat = 103, Error = 104, RoomClosed = 105, OmokState = 106,
     PlayerLook = 107, ChessState = 108, PlayerDefeated = 109,
     UnoPlay = 20, UnoDraw = 21,
     UnoState = 120, UnoHand = 121,
-    HalliGalliState = 130, HalliGalliRejected = 131
+    HalliGalliState = 130, HalliGalliRejected = 131,
+    RummikubState = 140, RummikubRack = 141
 };
 enum class Error : std::uint8_t {
     InvalidPacket = 1, InvalidName, AlreadyInRoom, RoomNotFound,
     RoomFull, NotInRoom, InvalidChat, HostOnly, NeedTwoPlayers, GameInProgress,
     GameNotPlaying, WrongTurn, Occupied, DoubleThree, DoubleFour, Overline, IllegalChessMove,
-    CapacityBelowOccupancy, SpectatorCannotMove, IllegalUnoAction, StaleUnoTurn
+    CapacityBelowOccupancy, SpectatorCannotMove, IllegalUnoAction, StaleUnoTurn,
+    RummikubLayout, RummikubOpening, RummikubOwnTile, RummikubStale
 };
 
 struct Player {
@@ -73,8 +84,8 @@ struct Player {
 inline bool HasEnoughPlayers(Game game, const std::array<Player, MaxRoomSeats>& seats)
 {
     std::size_t players = 0;
-    for (std::size_t seat = 0; seat < seats.size(); ++seat) {
-        if (seat < PlaySeatLimit(game) && seats[seat].id != 0 && ++players == DuelSeats) return true;
+    for (std::size_t seat = 0; seat < PlaySeatLimit(game); ++seat) {
+        if (seats[seat].id != 0 && ++players == DuelSeats) return true;
     }
     return false;
 }
@@ -97,9 +108,17 @@ struct C2S_HalliGalliAction {
     std::uint32_t matchId, revision;
     HalliGalliAction action;
 };
+
+using RummikubTile = std::uint8_t;
+using RummikubLayout = std::vector<std::vector<RummikubTile>>;
+inline constexpr std::size_t RummikubTileCount = 106;
+inline constexpr std::size_t RummikubMeldLimit = 13;
+
+struct C2S_RummikubDraw { std::uint32_t revision; };
+struct C2S_RummikubSubmit { std::uint32_t revision; RummikubLayout table; };
 using Request = std::variant<C2S_CreateRoom, C2S_JoinRoom, C2S_LeaveRoom, C2S_Chat,
                              C2S_ConfigureRoom, C2S_StartGame, C2S_PlaceStone, C2S_ReturnToLobby, C2S_TableLook,
-                             C2S_ChessMove, C2S_UnoPlay, C2S_UnoDraw, C2S_HalliGalliAction>;
+                             C2S_ChessMove, C2S_UnoPlay, C2S_UnoDraw, C2S_HalliGalliAction, C2S_RummikubDraw, C2S_RummikubSubmit>;
 
 // A zero player ID marks an empty seat. Seated players retain their seat on updates.
 struct S2C_RoomState {
@@ -179,8 +198,26 @@ struct S2C_HalliGalliRejected {
     std::uint32_t matchId, revision;
     HalliGalliRejection reason;
 };
+
+struct RummikubPlayer {
+    PlayerId id = 0;
+    std::uint8_t rackCount = 0;
+};
+struct S2C_RummikubState {
+    std::uint32_t revision = 0;
+    std::array<RummikubPlayer, RummikubSeats> players{};
+    PlayerId turn = 0;
+    PlayerId winner = 0;
+    std::uint8_t poolCount = 0;
+    RummikubLayout table;
+};
+struct S2C_RummikubRack {
+    std::uint32_t revision = 0;
+    bool opened = false;
+    std::vector<RummikubTile> tiles;
+};
 using Reply = std::variant<S2C_RoomState, S2C_LeftRoom, S2C_RoomClosed, S2C_Chat, S2C_Error, S2C_OmokState,
-                           S2C_PlayerLook, S2C_ChessState, S2C_PlayerDefeated, S2C_UnoState, S2C_UnoHand, S2C_HalliGalliState, S2C_HalliGalliRejected>;
+                           S2C_PlayerLook, S2C_ChessState, S2C_PlayerDefeated, S2C_UnoState, S2C_UnoHand, S2C_HalliGalliState, S2C_HalliGalliRejected, S2C_RummikubState, S2C_RummikubRack>;
 
 // The TCP layer adds a two-byte big-endian payload length. Each payload starts
 // with its packet type. IDs/codes are big-endian and text is length-prefixed UTF-8.

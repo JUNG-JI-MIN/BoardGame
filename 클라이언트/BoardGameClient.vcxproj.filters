@@ -16,6 +16,9 @@
     <Filter Include="씬\오목">
       <UniqueIdentifier>{11bc22be-68b7-4507-a776-f87fd8dabd24}</UniqueIdentifier>
     </Filter>
+    <Filter Include="씬\루미큐브">
+      <UniqueIdentifier>{B22C7BFE-632E-49DB-8028-79AA4D2E7F88}</UniqueIdentifier>
+    </Filter>
     <Filter Include="씬\체스">
       <UniqueIdentifier>{5d285180-4377-4b1f-8a85-060f9c2e33b0}</UniqueIdentifier>
     </Filter>
@@ -93,6 +96,9 @@
     <ClCompile Include="OmokScene.cpp">
       <Filter>씬\오목</Filter>
     </ClCompile>
+    <ClCompile Include="RummikubScene.cpp">
+      <Filter>씬\루미큐브</Filter>
+    </ClCompile>
     <ClCompile Include="ChessScene.cpp">
       <Filter>씬\체스</Filter>
     </ClCompile>
@@ -151,6 +157,9 @@
     </ClInclude>
     <ClInclude Include="OmokScene.h">
       <Filter>씬\오목</Filter>
+    </ClInclude>
+    <ClInclude Include="RummikubScene.h">
+      <Filter>씬\루미큐브</Filter>
     </ClInclude>
     <ClInclude Include="ChessScene.h">
       <Filter>씬\체스</Filter>
@@ -214,6 +223,9 @@
       <Filter>렌더링\셰이더</Filter>
     </None>
     <None Include="..\Models\ChessPieces.blend">
+      <Filter>리소스\모델</Filter>
+    </None>
+    <None Include="..\Models\RummikubGlyphs.mesh">
       <Filter>리소스\모델</Filter>
     </None>
     <None Include="..\Models\ChessPieces.mesh">

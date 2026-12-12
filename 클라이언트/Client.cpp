@@ -6,6 +6,7 @@
 #include "LobbyScene.h"
 #include "LobbyServer.h"
 #include "OmokScene.h"
+#include "RummikubScene.h"
 #include "RoomSetupScene.h"
 #include "RoomRenderer.h"
 
@@ -113,6 +114,10 @@ std::wstring_view ErrorText(lobby::Error code)
     case SpectatorCannotMove: return L"관전석은 수를 둘 수 없습니다.";
     case IllegalUnoAction: return L"지금은 그 카드를 내거나 차례를 넘길 수 없습니다.";
     case StaleUnoTurn: return L"차례가 갱신되었습니다. 다시 선택해 주세요.";
+    case RummikubLayout: return L"조합이 잘못됐거나 타일이 누락되었습니다. 배치를 되돌렸습니다.";
+    case RummikubOpening: return L"첫 등록은 내 받침대 타일로만 30점 이상입니다. 배치를 되돌렸습니다.";
+    case RummikubOwnTile: return L"받침대에서 타일을 한 장 이상 내야 합니다. 배치를 되돌렸습니다.";
+    case RummikubStale: return L"경기 상태가 갱신되었습니다. 다시 선택해 주세요.";
     }
     return L"서버 오류가 발생했습니다.";
 }
@@ -621,7 +626,9 @@ private:
                                 std::holds_alternative<lobby::C2S_PlaceStone>(request) ||
                                 std::holds_alternative<lobby::C2S_ChessMove>(request) ||
                                 std::holds_alternative<lobby::C2S_UnoPlay>(request) ||
-                                std::holds_alternative<lobby::C2S_UnoDraw>(request);
+                                std::holds_alternative<lobby::C2S_UnoDraw>(request) ||
+                                std::holds_alternative<lobby::C2S_RummikubDraw>(request) ||
+                                std::holds_alternative<lobby::C2S_RummikubSubmit>(request);
         if (network_.Send(request)) {
             if (committing) {
                 Status(L"");
@@ -729,6 +736,20 @@ private:
         case WrongTurn: Status(L"내 차례에 카드 더미를 클릭해 주세요."); break;
         case Stale: Status(L"공개 카드 또는 종의 판정이 갱신되었습니다."); break;
         case BellClosed: Status(L"다음 카드가 공개되면 종을 칠 수 있습니다."); break;
+        }
+        return true;
+    }
+
+    bool Apply(const lobby::S2C_RummikubState& state)
+    {
+        return ApplyGameState<RummikubScene>(lobby::Game::Rummikub, state, &Scene::ApplyRummikubState);
+    }
+
+    bool Apply(const lobby::S2C_RummikubRack& rack)
+    {
+        const auto* room = room_.Room();
+        if (room && room->game == lobby::Game::Rummikub && room->playing && scene_->ApplyRummikubRack(rack)) {
+            InvalidateRect(window_, nullptr, FALSE);
         }
         return true;
     }

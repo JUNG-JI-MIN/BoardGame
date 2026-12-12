@@ -17,6 +17,7 @@ public:
     std::optional<lobby::C2S_TableLook> LookAtTable();
     void Apply(const lobby::S2C_PlayerLook& look);
     void LookAtDefeated(lobby::PlayerId player);
+    void ApplySeats(std::span<const lobby::Player> players);
     const RoomCamera& Camera() const { return camera_; }
     int Seat() const { return static_cast<int>(seat_); }
     bool FirstPerson() const { return age_ >= 0.64f; }
@@ -64,6 +65,8 @@ public:
     virtual void ApplyUnoHand(const lobby::S2C_UnoHand&) {}
     virtual bool ApplyHalliGalliState(const lobby::S2C_HalliGalliState&) { return false; }
     virtual bool ApplyHalliGalliRejection(const lobby::S2C_HalliGalliRejected&) { return false; }
+    virtual bool ApplyRummikubState(const lobby::S2C_RummikubState&) { return false; }
+    virtual bool ApplyRummikubRack(const lobby::S2C_RummikubRack&) { return false; }
     virtual void ApplyTableLook(const lobby::S2C_PlayerLook&) {}
     virtual void ApplyDefeat(lobby::PlayerId) {}
     virtual std::optional<lobby::Request> Pointer(ScenePointer, POINT, const RoomRenderer&) { return std::nullopt; }
