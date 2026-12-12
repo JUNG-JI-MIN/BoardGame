@@ -2,6 +2,7 @@
 #include "LobbyScene.h"
 #include "ChessScene.h"
 #include "OmokScene.h"
+#include "RummikubScene.h"
 #include "RoomGeometry.h"
 #include "RoomResources.h"
 #include "RoomShadowData.h"
@@ -130,6 +131,7 @@ private:
     std::vector<Object> chessBoard_;
     std::vector<Object> chessStartingPieces_;
     std::vector<Object> omokBoard_;
+    std::vector<Object> rummikubTable_;
     std::size_t seatCount_ = 0;
     RenderBindings bindings_;
 
@@ -306,6 +308,8 @@ void RoomRenderer::Resources::CreateAssets()
     sphere_ = UploadMesh(MakeSphereMesh());
     constexpr std::uint16_t chessMeshes = IDR_CHESS_MESHES;
     meshAssets_.emplace(chessMeshes, LoadMeshResource(chessMeshes));
+    constexpr std::uint16_t rummikubGlyphs = IDR_RUMMIKUB_GLYPHS;
+    meshAssets_.emplace(rummikubGlyphs, LoadMeshResource(rummikubGlyphs));
     for (const auto& definition : RoomMaterialDefinitions) {
         const XMFLOAT4 parameters{definition.roughness, definition.metalness, 0, 0};
         materials_[static_cast<std::size_t>(definition.slot)] = {
@@ -324,6 +328,7 @@ void RoomRenderer::Resources::CreateAssets()
     chessBoard_ = UploadObjects(ChessBoardGeometry());
     chessStartingPieces_ = UploadObjects(ChessStartingPieces());
     omokBoard_ = UploadObjects(OmokBoardPreview());
+    rummikubTable_ = UploadObjects(RummikubTableGeometry());
     playerLinks_.reserve(lobby::MaxRoomSeats);
 }
 
@@ -353,6 +358,8 @@ RoomWorld RoomRenderer::Resources::World(std::size_t capacity, std::optional<lob
         if (preview) world.startingPieces = chessStartingPieces_;
     } else if (game == lobby::Game::Omok) {
         world.board = omokBoard_;
+    } else if (game == lobby::Game::Rummikub) {
+        world.board = rummikubTable_;
     }
     return world;
 }

@@ -10,13 +10,14 @@ enum class ScenePointer { Move, Leave, Click };
 class TableFocus final {
 public:
     TableFocus(std::span<const lobby::Player> players, lobby::PlayerId self, RoomCamera entry, float tableHeight,
-               float tableClearance = 1.34f);
+               float tableClearance = 1.34f, bool startAtTable = false);
 
     void Update(float seconds);
     std::optional<lobby::C2S_TableLook> LookAtPlayer(std::size_t seat);
     std::optional<lobby::C2S_TableLook> LookAtTable();
     void Apply(const lobby::S2C_PlayerLook& look);
     void LookAtDefeated(lobby::PlayerId player);
+    void ApplySeats(std::span<const lobby::Player> players);
     const RoomCamera& Camera() const { return camera_; }
     int Seat() const { return static_cast<int>(seat_); }
     bool FirstPerson() const { return age_ >= 0.64f; }
@@ -60,6 +61,8 @@ public:
     virtual bool CanReturnToLobby() const { return false; }
     virtual bool ApplyOmokState(const lobby::S2C_OmokState&) { return false; }
     virtual bool ApplyChessState(const lobby::S2C_ChessState&) { return false; }
+    virtual bool ApplyRummikubState(const lobby::S2C_RummikubState&) { return false; }
+    virtual bool ApplyRummikubRack(const lobby::S2C_RummikubRack&) { return false; }
     virtual void ApplyTableLook(const lobby::S2C_PlayerLook&) {}
     virtual void ApplyDefeat(lobby::PlayerId) {}
     virtual std::optional<lobby::Request> Pointer(ScenePointer, POINT, const RoomRenderer&) { return std::nullopt; }

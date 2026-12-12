@@ -29,7 +29,7 @@ RoomCamera InterpolateCamera(const RoomCamera& from, const RoomCamera& to, const
 }
 
 TableFocus::TableFocus(std::span<const lobby::Player> players, lobby::PlayerId self, RoomCamera entry,
-                       float tableHeight, float tableClearance)
+                       float tableHeight, float tableClearance, bool startAtTable)
     : tabletop_(tableHeight), tableClearance_(tableClearance), from_(entry), camera_(entry)
 {
     for (const auto& player : players) {
@@ -42,7 +42,7 @@ TableFocus::TableFocus(std::span<const lobby::Player> players, lobby::PlayerId s
         const auto other = std::find_if(players_.begin(), players_.end(), [&](lobby::PlayerId id) {
             return id != 0 && id != players_[index];
         });
-        const auto target = other == players_.end() ? 0 : *other;
+        const auto target = startAtTable || other == players_.end() ? 0 : *other;
         SetGaze(index, target);
         if (index == seat_) target_ = target;
     }
@@ -101,6 +101,19 @@ void TableFocus::Apply(const lobby::S2C_PlayerLook& look)
     if (player < players_.size() && player != seat_ && (look.target == 0 || Index(look.target) < players_.size())) {
         SetGaze(player, look.target);
     }
+}
+
+void TableFocus::ApplySeats(std::span<const lobby::Player> players)
+{
+    if (players.size() != players_.size()) return;
+    for (std::size_t index = 0; index < players_.size(); ++index) {
+        if (players_[index] == players[index].id) continue;
+        players_[index] = players[index].id;
+        poses_[index] = {};
+        targetPoses_[index] = {};
+        SetGaze(index, 0);
+    }
+    if (target_ != 0 && Index(target_) == players_.size()) Select(0);
 }
 
 void TableFocus::LookAtDefeated(lobby::PlayerId player)

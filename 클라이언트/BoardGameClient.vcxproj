@@ -37,6 +37,7 @@
     <ClCompile Include="ChessScene.cpp" />
     <ClCompile Include="LobbyScene.cpp" />
     <ClCompile Include="OmokScene.cpp" />
+    <ClCompile Include="RummikubScene.cpp" />
     <ClCompile Include="Scene.cpp" />
     <ClCompile Include="RoomGeometry.cpp" />
     <ClCompile Include="RoomRenderer.cpp" />
@@ -57,6 +58,7 @@
     <ClInclude Include="LobbyScene.h" />
     <ClInclude Include="Scene.h" />
     <ClInclude Include="OmokScene.h" />
+    <ClInclude Include="RummikubScene.h" />
     <ClInclude Include="RoomGeometry.h" />
     <ClInclude Include="RoomMaterials.h" />
     <ClInclude Include="RoomRenderer.h" />
@@ -79,6 +81,7 @@
     <None Include="..\third_party\chess-library\LICENSE" />
     <None Include="..\Models\ChessPieces.blend" />
     <None Include="..\Models\ChessPieces.mesh" />
+    <None Include="..\Models\RummikubGlyphs.mesh" />
     <None Include="..\Models\images.png" />
     <None Include="..\Models\RoomShadows.bin" />
     <None Include="..\Tools\BakeRoomShadows.cpp" />
