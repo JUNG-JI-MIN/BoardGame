@@ -21,7 +21,7 @@ namespace {
 enum ControlId : int {
     CreateRoom = 101, JoinRoom, Settings, Exit,
     ChatHistory, ChatInput, SendChat, LeaveRoom, RoomSettings, StartGame,
-    PromoteQueen, PromoteRook, PromoteBishop, PromoteKnight
+    PromoteQueen, PromoteRook, PromoteBishop, PromoteKnight, FieldOverview
 };
 constexpr UINT_PTR CloseTimer = 1;
 constexpr UINT ViewportInput = WM_APP + 2;
@@ -41,6 +41,9 @@ LRESULT CALLBACK ViewportProc(HWND window, UINT message, WPARAM wParam, LPARAM l
     case WM_MOUSEMOVE:
     case WM_MOUSELEAVE:
     case WM_LBUTTONDOWN:
+    case WM_LBUTTONUP:
+    case WM_CANCELMODE:
+    case WM_CAPTURECHANGED:
         SendMessageW(GetParent(window), ViewportInput, message, lParam);
         return 0;
     }
@@ -204,6 +207,7 @@ private:
             return 0;
         case ClientNetwork::MessageReady:
             HandleNetwork();
+            if (GetCapture() == viewport_ && !scene_->CapturesPointer()) ReleaseCapture();
             frameDirty_ = true;
             return 0;
         case ViewportPaint:
@@ -337,6 +341,7 @@ private:
         AddControl(PromoteRook, L"BUTTON", L"룩", BS_OWNERDRAW);
         AddControl(PromoteBishop, L"BUTTON", L"비숍", BS_OWNERDRAW);
         AddControl(PromoteKnight, L"BUTTON", L"나이트", BS_OWNERDRAW);
+        AddControl(FieldOverview, L"BUTTON", L"필드 전체 보기", BS_OWNERDRAW);
         if (!viewport_ || !menuStatus_ || !fieldBrush_ ||
             !std::all_of(controls_.begin(), controls_.end(), [](HWND control) { return control; })) {
             return false;
@@ -389,6 +394,7 @@ private:
             const LONG right = area.right - 26;
             const LONG width = right - left;
             const LONG half = (width - 12) / 2;
+            move(FieldOverview, right - 120, 31, 120, 31);
             move(RoomSettings, left, 205, half, 32);
             move(StartGame, left + half + 12, 205, width - half - 12, 32);
             const LONG quarter = (width - 18) / 4;
@@ -430,6 +436,12 @@ private:
         SetWindowTextW(Control(StartGame), returnToLobby ? L"대기실로" : L"게임 시작");
         ShowWindow(Control(StartGame), host && (waiting || returnToLobby) ? SW_SHOW : SW_HIDE);
         EnableWindow(Control(StartGame), hasOpponent && !busy_ && !pendingSettings_ && !pendingScene_);
+        const auto overview = scene_->FieldOverview();
+        if (overview.has_value()) {
+            SetWindowTextW(Control(FieldOverview), *overview ? L"테이블로 돌아가기" : L"필드 전체 보기");
+        }
+        ShowWindow(Control(FieldOverview), overview.has_value() ? SW_SHOW : SW_HIDE);
+        EnableWindow(Control(FieldOverview), overview.has_value() && !busy_);
         const bool promote = scene_->NeedsPromotion();
         for (int index = PromoteQueen; index <= PromoteKnight; ++index) {
             ShowWindow(Control(static_cast<ControlId>(index)), promote ? SW_SHOW : SW_HIDE);
@@ -538,6 +550,15 @@ private:
         case SendChat: SendMessageToRoom(); break;
         case LeaveRoom: if (!busy_) RequestLeave(); break;
         case RoomSettings: EditRoom(); break;
+        case FieldOverview:
+            if (!busy_ && scene_->FieldOverview().has_value()) {
+                scene_->ToggleFieldOverview();
+                if (GetCapture() == viewport_ && !scene_->CapturesPointer()) ReleaseCapture();
+                frameDirty_ = true;
+                UpdateControls();
+                InvalidateRect(window_, nullptr, FALSE);
+            }
+            break;
         case StartGame:
             if (!busy_ && !pendingScene_) {
                 const lobby::Request request = scene_->CanReturnToLobby()
@@ -579,7 +600,10 @@ private:
     void HandleViewport(UINT message, LPARAM coords)
     {
         const auto* state = room_.Room();
-        if (!renderer_ || busy_ || !state || !state->playing) {
+        if (!renderer_) return;
+        if (busy_ || !state || !state->playing) {
+            if (scene_->CapturesPointer()) scene_->Pointer(ScenePointer::Cancel, {}, *renderer_);
+            if (GetCapture() == viewport_) ReleaseCapture();
             return;
         }
         ScenePointer action;
@@ -587,14 +611,29 @@ private:
         case WM_MOUSEMOVE: action = ScenePointer::Move; break;
         case WM_MOUSELEAVE: action = ScenePointer::Leave; break;
         case WM_LBUTTONDOWN: action = ScenePointer::Click; break;
+        case WM_LBUTTONUP:
+            if (!scene_->CapturesPointer()) return;
+            action = ScenePointer::Release;
+            break;
+        case WM_CANCELMODE:
+        case WM_CAPTURECHANGED:
+            if (!scene_->CapturesPointer()) return;
+            action = ScenePointer::Cancel;
+            break;
         default: return;
         }
-        if (action != ScenePointer::Click && !scene_->TracksPointer()) return;
+        if ((action == ScenePointer::Move || action == ScenePointer::Leave) && !scene_->TracksPointer()) return;
         frameDirty_ = true;
         if (const auto request = scene_->Pointer(action, {GET_X_LPARAM(coords), GET_Y_LPARAM(coords)}, *renderer_)) {
             SendSceneRequest(*request);
         }
-        if (action == ScenePointer::Click) {
+        if (action == ScenePointer::Click && scene_->CapturesPointer()) {
+            SetCapture(viewport_);
+            if (GetCapture() != viewport_) scene_->Pointer(ScenePointer::Cancel, {}, *renderer_);
+        } else if (GetCapture() == viewport_ && !scene_->CapturesPointer()) {
+            ReleaseCapture();
+        }
+        if (action == ScenePointer::Click || action == ScenePointer::Release) {
             UpdateControls();
             InvalidateRect(window_, nullptr, FALSE);
         }
@@ -799,7 +838,7 @@ private:
     HWND window_ = nullptr;
     HWND viewport_ = nullptr;
     HWND menuStatus_ = nullptr;
-    std::array<HWND, PromoteKnight - CreateRoom + 1> controls_{};
+    std::array<HWND, FieldOverview - CreateRoom + 1> controls_{};
     HBRUSH fieldBrush_ = nullptr;
     LobbyView room_;
     ClientOptions options_;

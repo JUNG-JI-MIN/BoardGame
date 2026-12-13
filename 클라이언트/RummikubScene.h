@@ -42,7 +42,13 @@ public:
     RummikubScene(const lobby::S2C_RoomState& room, const RoomCamera& entry);
 
     void Update(float seconds) override;
-    bool Animating() const override { return focus_.Animating() || turnFlash_ > 0; }
+    bool Animating() const override {
+        return !fieldOverview_ && (focus_.Animating() || turnFlash_ > 0 || (drag_ && drag_->pageStep != 0));
+    }
+    bool TracksPointer() const override { return CapturesPointer(); }
+    bool CapturesPointer() const override { return drag_.has_value(); }
+    std::optional<bool> FieldOverview() const override { return fieldOverview_; }
+    void ToggleFieldOverview() override;
     bool Draw(RoomRenderer& renderer, const LobbyView& room) const override;
     void DrawPanel(HDC dc, RECT area, const LobbyView& room, const std::wstring& status) const override;
     bool CanReturnToLobby() const override { return state_.revision && state_.turn == 0; }
@@ -55,19 +61,35 @@ public:
 
 private:
     enum class Zone { Table, Rack };
-    struct Slot { Zone zone; std::size_t row, column; };
+    enum class RackOrder { Color, Number };
+    struct Slot {
+        Zone zone;
+        std::size_t row, column;
+        bool operator==(const Slot&) const = default;
+    };
+    struct Drag {
+        Slot source;
+        lobby::RummikubTile tile;
+        int pageStep = 0;
+        float pageDelay = 0;
+    };
 
     bool Participating() const;
     bool CanEdit() const;
+    bool CanSortRack() const;
     bool LockedRow(std::size_t row) const;
     void Restore();
+    void SortRack();
     void RefreshObjects();
     std::size_t BuildTurnIndicators(const lobby::S2C_RoomState& room, std::span<RoomObject, 4> objects) const;
-    void SelectSlot(Slot slot);
-    void MoveSelected(Slot slot);
+    std::optional<DirectX::XMFLOAT3> LocalPoint(const RoomRenderer& renderer, POINT point, float height) const;
+    std::optional<Slot> SlotAt(const DirectX::XMFLOAT3& local) const;
+    std::optional<lobby::RummikubTile> TileAt(Slot slot) const;
+    bool CanDrop(Slot destination) const;
+    void MoveTile(Slot source, Slot destination);
+    void UpdateDrag(POINT point, const RoomRenderer& renderer);
     std::optional<lobby::Request> UseControl(std::size_t control);
     std::size_t TablePages() const;
-    std::size_t RackPages() const;
 
     TableFocus focus_;
     lobby::PlayerId self_;
@@ -77,10 +99,12 @@ private:
     lobby::RummikubLayout draft_;
     std::vector<lobby::RummikubTile> rackDraft_;
     std::vector<RoomObject> objects_;
-    std::optional<Slot> selected_;
+    std::optional<Drag> drag_;
+    std::vector<RoomObject> dragObjects_;
     std::size_t tablePage_ = 0;
-    std::size_t rackPage_ = 0;
+    RackOrder rackOrder_ = RackOrder::Color;
     bool pending_ = false;
+    bool fieldOverview_ = false;
     float turnFlash_ = 0;
 };
 #endif
