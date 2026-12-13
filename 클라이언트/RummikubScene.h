@@ -45,6 +45,7 @@ public:
     bool Animating() const override {
         return !fieldOverview_ && (TableGameScene::Animating() || turnFlash_ > 0 || (drag_ && drag_->pageStep != 0));
     }
+    std::optional<std::chrono::steady_clock::time_point> NextRedraw() const override;
     bool TracksPointer() const override { return CapturesPointer(); }
     bool CapturesPointer() const override { return drag_.has_value(); }
     std::optional<bool> FieldOverview() const override { return fieldOverview_; }
@@ -74,6 +75,11 @@ private:
         float pageDelay = 0;
     };
 
+    struct RecentDraw {
+        lobby::RummikubTile tile;
+        std::chrono::steady_clock::time_point expires;
+    };
+
     bool Participating() const;
     bool CanEdit() const;
     bool CanSortRack() const;
@@ -97,6 +103,7 @@ private:
     lobby::S2C_RummikubRack rack_;
     lobby::RummikubLayout draft_;
     std::vector<lobby::RummikubTile> rackDraft_;
+    std::vector<RecentDraw> recentDraws_;
     std::vector<RoomObject> objects_;
     std::optional<Drag> drag_;
     std::vector<RoomObject> dragObjects_;

@@ -3,6 +3,8 @@
 #include "LobbyPackets.h"
 #include "RoomRenderer.h"
 
+#include <chrono>
+
 class LobbyView;
 
 enum class ScenePointer { Move, Leave, Click, Release, Cancel };
@@ -56,6 +58,7 @@ public:
     virtual ~Scene() = default;
     virtual void Update(float) {}
     virtual bool Animating() const { return false; }
+    virtual std::optional<std::chrono::steady_clock::time_point> NextRedraw() const { return std::nullopt; }
     virtual bool TakePanelRefresh() { return false; }
     virtual bool TracksPointer() const { return false; }
     virtual bool CapturesPointer() const { return false; }

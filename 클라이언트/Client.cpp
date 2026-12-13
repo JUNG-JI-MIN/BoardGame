@@ -181,9 +181,12 @@ public:
         }
         const auto now = std::chrono::steady_clock::now();
         frameDirty_ |= room_.ExpireOverlays(now);
+        const auto sceneRedraw = scene_->NextRedraw();
+        frameDirty_ |= sceneRedraw && *sceneRedraw <= now;
         if (!frameDirty_ && !scene_->Animating() && !room_.DefeatFading(now)) {
             lastFrame_.reset();
-            const auto next = room_.NextOverlayChange(now);
+            auto next = room_.NextOverlayChange(now);
+            if (sceneRedraw && (!next || *sceneRedraw < *next)) next = sceneRedraw;
             if (!next) return INFINITE;
             return static_cast<DWORD>(std::chrono::ceil<std::chrono::milliseconds>(*next - now).count());
         }

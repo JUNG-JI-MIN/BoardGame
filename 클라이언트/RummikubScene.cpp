@@ -225,6 +225,8 @@ constexpr float TableHitRadius = 1.34f;
 constexpr float DragLift = 0.054f;
 constexpr float DragPageDelay = 0.55f;
 constexpr float TurnFlashSeconds = 1.10f;
+constexpr auto DrawHighlightDuration = std::chrono::seconds(2);
+constexpr XMFLOAT4 DrawHighlight{0.15f, 0.86f, 1.0f, 1};
 constexpr XMFLOAT4 Ivory{1.18f, 1.06f, 0.85f, 1};
 constexpr XMFLOAT4 Selection{1.55f, 1.10f, 0.40f, 1};
 constexpr XMFLOAT4 Tray{0.17f, 0.31f, 0.29f, 1};
@@ -403,7 +405,8 @@ Microsoft::WRL::ComPtr<IDWriteTextFormat> OverviewFont(IDWriteFactory& fonts, fl
 
 void DrawFieldOverview(ID2D1RenderTarget& canvas, IDWriteFactory& fonts,
                        const lobby::RummikubLayout& table, std::span<const RummikubTile> rack,
-                       std::span<const RummikubTile> privateTiles, bool hasRack, bool editing)
+                       std::span<const RummikubTile> privateTiles,
+                       const std::array<bool, lobby::RummikubTileCount>& highlighted, bool hasRack, bool editing)
 {
     const auto viewport = canvas.GetSize();
     canvas.Clear(D2D1::ColorF(0x10221F));
@@ -435,10 +438,18 @@ void DrawFieldOverview(ID2D1RenderTarget& canvas, IDWriteFactory& fonts,
         brush->SetColor(color);
         canvas.DrawText(value.data(), static_cast<UINT32>(value.size()), format, rect, brush.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
     };
-    const auto drawTile = [&](RummikubTile tile, float x, float y, bool staged) {
+    const auto drawTile = [&](RummikubTile tile, float x, float y, bool staged, bool recent) {
         constexpr std::array values{L"1", L"2", L"3", L"4", L"5", L"6", L"7", L"8", L"9", L"10", L"11", L"12", L"13"};
         const auto rect = D2D1::RectF(x, y, x + tileSize, y + tileSize * OverviewTileHeight);
-        fill(rect, staged ? 0xC5DFC4 : 0xF4ECD9, tileSize * 0.13f);
+        const float radius = tileSize * 0.13f;
+        fill(rect, staged ? 0xC5DFC4 : 0xF4ECD9, radius);
+        if (recent) {
+            const float thickness = std::clamp(tileSize * 0.085f, 1.0f, 3.0f);
+            const float inset = thickness / 2;
+            const auto outline = D2D1::RectF(rect.left + inset, rect.top + inset, rect.right - inset, rect.bottom - inset);
+            brush->SetColor(D2D1::ColorF(0x007D9F));
+            canvas.DrawRoundedRectangle(D2D1::RoundedRect(outline, radius, radius), brush.Get(), thickness);
+        }
         const auto ink = Inks[Joker(tile) ? Colors : Color(tile)];
         text(Joker(tile) ? L"★" : values[Value(tile) - 1], digit.Get(), rect, D2D1::ColorF(ink.x, ink.y, ink.z));
     };
@@ -466,7 +477,7 @@ void DrawFieldOverview(ID2D1RenderTarget& canvas, IDWriteFactory& fonts,
         canvas.DrawRoundedRectangle(border, brush.Get());
         for (std::size_t index = 0; index < table[group.row].size(); ++index) {
             drawTile(table[group.row][index], x + (OverviewGroupPadding + static_cast<float>(index) * OverviewTileStep) * tileSize,
-                     y + OverviewGroupPadding * tileSize, false);
+                     y + OverviewGroupPadding * tileSize, false, false);
         }
     }
 
@@ -482,7 +493,7 @@ void DrawFieldOverview(ID2D1RenderTarget& canvas, IDWriteFactory& fonts,
         const float x = leftTiles + static_cast<float>(index % layout.rackColumns) * OverviewTileStep * tileSize;
         const float y = rackTop + 34 + static_cast<float>(index / layout.rackColumns) * rackTileStep;
         const bool staged = std::find(privateTiles.begin(), privateTiles.end(), rack[index]) == privateTiles.end();
-        drawTile(rack[index], x, y, staged);
+        drawTile(rack[index], x, y, staged, highlighted[rack[index]]);
     }
 }
 
@@ -522,6 +533,10 @@ void RummikubScene::Update(float seconds)
 {
     TableGameScene::Update(seconds);
     turnFlash_ = std::max(0.0f, turnFlash_ - seconds);
+    const auto now = std::chrono::steady_clock::now();
+    if (std::erase_if(recentDraws_, [now](const auto& draw) { return draw.expires <= now; }) != 0) {
+        RefreshObjects();
+    }
     if (!drag_ || drag_->pageStep == 0) return;
     drag_->pageDelay -= seconds;
     if (drag_->pageDelay > 0) return;
@@ -530,6 +545,12 @@ void RummikubScene::Update(float seconds)
     if (tablePage_ == 0 || tablePage_ + 1 == TablePages()) drag_->pageStep = 0;
     drag_->pageDelay = DragPageDelay;
     RefreshObjects();
+}
+
+std::optional<std::chrono::steady_clock::time_point> RummikubScene::NextRedraw() const
+{
+    if (recentDraws_.empty()) return std::nullopt;
+    return recentDraws_.front().expires;
 }
 
 std::optional<lobby::Request> RummikubScene::KeyDown(WPARAM key)
@@ -591,6 +612,14 @@ bool RummikubScene::ApplyRummikubState(const lobby::S2C_RummikubState& state)
 bool RummikubScene::ApplyRummikubRack(const lobby::S2C_RummikubRack& rack)
 {
     if (!PrivateRackMatches(state_, self_, rack) || rack_.revision == rack.revision) return false;
+    if (rack_.revision != 0) {
+        const auto expires = std::chrono::steady_clock::now() + DrawHighlightDuration;
+        for (const auto tile : rack.tiles) {
+            if (std::find(rack_.tiles.begin(), rack_.tiles.end(), tile) == rack_.tiles.end()) {
+                recentDraws_.push_back({tile, expires});
+            }
+        }
+    }
     rack_ = rack;
     Restore();
     return true;
@@ -661,7 +690,14 @@ void RummikubScene::RefreshObjects()
             if (held({Zone::Rack, 0, slot})) continue;
             const auto tile = rackDraft_[slot];
             const bool staged = std::find(rack_.tiles.begin(), rack_.tiles.end(), tile) == rack_.tiles.end();
-            AddTile(objects_, tile, grid.X(slot), grid.Z(slot), facing_, false, staged, grid.Scale());
+            const float x = grid.X(slot);
+            const float z = grid.Z(slot);
+            const auto scale = grid.Scale();
+            if (std::any_of(recentDraws_.begin(), recentDraws_.end(), [tile](const auto& draw) { return draw.tile == tile; })) {
+                objects_.push_back(Part(RoomShape::Box, RoomMaterial::Plaster, {x, TileFace - 0.005f, z},
+                                       {0.114f * scale.x, 0.006f, 0.151f * scale.y}, DrawHighlight, facing_, 1.05f));
+            }
+            AddTile(objects_, tile, x, z, facing_, false, staged, scale);
         }
     }
     const std::array enabled{
@@ -896,8 +932,10 @@ std::size_t RummikubScene::BuildTurnIndicators(std::span<RoomObject, 4> objects)
 bool RummikubScene::Draw(RoomRenderer& renderer, const LobbyView& room) const
 {
     if (fieldOverview_) {
+        std::array<bool, lobby::RummikubTileCount> highlighted{};
+        for (const auto& draw : recentDraws_) highlighted[draw.tile] = true;
         return renderer.DrawCanvas([&](ID2D1RenderTarget& canvas, IDWriteFactory& fonts) {
-            DrawFieldOverview(canvas, fonts, draft_, rackDraft_, rack_.tiles, Participating(), draft_ != state_.table);
+            DrawFieldOverview(canvas, fonts, draft_, rackDraft_, rack_.tiles, highlighted, Participating(), draft_ != state_.table);
         });
     }
 
