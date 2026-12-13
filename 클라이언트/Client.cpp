@@ -118,7 +118,7 @@ std::wstring_view ErrorText(lobby::Error code)
     case IllegalChessMove: return L"그 칸으로 이동할 수 없습니다.";
     case CapacityBelowOccupancy: return L"이미 입장한 인원보다 정원을 줄일 수 없습니다.";
     case SpectatorCannotMove: return L"관전석은 수를 둘 수 없습니다.";
-    case IllegalUnoAction: return L"지금은 그 카드를 내거나 차례를 넘길 수 없습니다.";
+    case IllegalUnoAction: return L"지금은 그 행동을 할 수 없습니다. 카드나 대상 선택을 확인해 주세요.";
     case StaleUnoTurn: return L"차례가 갱신되었습니다. 다시 선택해 주세요.";
     case RummikubLayout: return L"조합이 잘못됐거나 타일이 누락되었습니다. 배치를 되돌렸습니다.";
     case RummikubOpening: return L"첫 등록은 내 받침대 타일로만 30점 이상입니다. 배치를 되돌렸습니다.";
@@ -191,6 +191,7 @@ public:
             const float delta = lastFrame_ ? std::min(std::chrono::duration<float>(now - *lastFrame_).count(), 0.05f) : 0;
             lastFrame_ = now;
             scene_->Update(delta);
+            if (scene_->TakePanelRefresh()) InvalidateRect(window_, nullptr, FALSE);
             frameDirty_ = !scene_->Draw(*renderer_, room_);
             return frameDirty_ ? 100 : 0;
         } catch (const std::exception& error) {
@@ -719,6 +720,7 @@ private:
                                 std::holds_alternative<lobby::C2S_ChessMove>(request) ||
                                 std::holds_alternative<lobby::C2S_UnoPlay>(request) ||
                                 std::holds_alternative<lobby::C2S_UnoDraw>(request) ||
+                                std::holds_alternative<lobby::C2S_UnoEffect>(request) ||
                                 std::holds_alternative<lobby::C2S_RummikubDraw>(request) ||
                                 std::holds_alternative<lobby::C2S_RummikubSubmit>(request);
         if (network_.Send(request)) {

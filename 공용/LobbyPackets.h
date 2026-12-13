@@ -49,13 +49,24 @@ struct RoomSettings {
 enum class ChessResult : std::uint8_t {
     Playing, WhiteWins, BlackWins, Stalemate, InsufficientMaterial, Repetition, FiftyMoves
 };
-enum class UnoColor : std::uint8_t { Coral, Gold, Jade, Iris, Wild };
-enum class UnoMark : std::uint8_t { Zero, One, Two, Three, Four, Five, Six, Seven, Leap, Reverse, Prism };
+enum class UnoColor : std::uint8_t { Red, Yellow, Green, Blue, Wild };
+enum class UnoMark : std::uint8_t {
+    Zero, One, Two, Three, Four, Five, Six, Seven, Eight, Nine, Skip, Reverse, DrawTwo, Wild, WildDrawFour, Customizable
+};
+enum class UnoRule : std::uint8_t { GroupDraw, HandAttack, RecycleTwo, Trade, PassTwo, Detect, ReserveColor, BlockSpecial, Count };
+enum class UnoPhase : std::uint8_t { Turn, Target, Recycle, TradeCount, TradeOffer, TradeReply, ReserveColor };
+constexpr bool IsUnoNumber(UnoMark mark) { return mark <= UnoMark::Nine; }
+constexpr bool IsUnoWild(UnoMark mark) { return mark >= UnoMark::Wild; }
 struct UnoCard {
     UnoColor color;
     UnoMark mark;
+    bool operator==(const UnoCard&) const = default;
 };
-inline constexpr std::uint8_t UnoDeckSize = 76;
+inline constexpr std::uint8_t UnoDeckSize = 112;
+inline constexpr std::uint8_t UnoInitialHand = 7;
+inline constexpr unsigned UnoRouletteMilliseconds = 2700;
+inline constexpr std::size_t UnoTradeLimit = 4;
+inline constexpr std::size_t UnoDetectionBytes = (UnoDeckSize + 7) / 8;
 enum class PacketType : std::uint8_t {
     CreateRoom = 1, JoinRoom = 2, LeaveRoom = 3, SendChat = 4,
     ConfigureRoom = 5, StartGame = 6, PlaceStone = 7, ReturnToLobby = 8, TableLook = 9, ChessMove = 10,
@@ -63,7 +74,7 @@ enum class PacketType : std::uint8_t {
     RummikubDraw = 40, RummikubSubmit = 41,
     RoomState = 101, LeftRoom = 102, Chat = 103, Error = 104, RoomClosed = 105, OmokState = 106,
     PlayerLook = 107, ChessState = 108, PlayerDefeated = 109,
-    UnoPlay = 20, UnoDraw = 21,
+    UnoPlay = 20, UnoDraw = 21, UnoEffect = 22,
     UnoState = 120, UnoHand = 121,
     HalliGalliState = 130, HalliGalliRejected = 131,
     RummikubState = 140, RummikubRack = 141
@@ -103,6 +114,13 @@ struct C2S_ChessMove { std::string uci; };
 // The index belongs to the private hand at this revision. Wild means no color choice.
 struct C2S_UnoPlay { std::uint32_t revision; std::uint8_t index; UnoColor color; };
 struct C2S_UnoDraw { std::uint32_t revision; };
+struct C2S_UnoEffect {
+    std::uint32_t revision;
+    PlayerId target = 0;
+    UnoColor color = UnoColor::Wild;
+    std::uint8_t count = 0;
+    std::array<std::uint8_t, UnoTradeLimit> indices{};
+};
 enum class HalliGalliAction : std::uint8_t { Flip, Ring };
 struct C2S_HalliGalliAction {
     std::uint32_t matchId, revision;
@@ -118,7 +136,8 @@ struct C2S_RummikubDraw { std::uint32_t revision; };
 struct C2S_RummikubSubmit { std::uint32_t revision; RummikubLayout table; };
 using Request = std::variant<C2S_CreateRoom, C2S_JoinRoom, C2S_LeaveRoom, C2S_Chat,
                              C2S_ConfigureRoom, C2S_StartGame, C2S_PlaceStone, C2S_ReturnToLobby, C2S_TableLook,
-                             C2S_ChessMove, C2S_UnoPlay, C2S_UnoDraw, C2S_HalliGalliAction, C2S_RummikubDraw, C2S_RummikubSubmit>;
+                             C2S_ChessMove, C2S_UnoPlay, C2S_UnoDraw, C2S_UnoEffect, C2S_HalliGalliAction,
+                             C2S_RummikubDraw, C2S_RummikubSubmit>;
 
 // A zero player ID marks an empty seat. Seated players retain their seat on updates.
 struct S2C_RoomState {
@@ -152,14 +171,27 @@ struct S2C_ChessState {
 };
 struct S2C_UnoState {
     std::uint32_t revision = 0;
-    UnoCard top{UnoColor::Coral, UnoMark::Zero};
-    UnoColor activeColor = UnoColor::Coral;
+    UnoCard top{UnoColor::Red, UnoMark::Zero};
+    UnoColor activeColor = UnoColor::Red;
     PlayerId turn = 0;
     PlayerId winner = 0;
     std::array<std::uint8_t, MaxRoomSeats> counts{};
     std::uint8_t drawCount = 0;
     bool canDraw = false;
     bool reversed = false;
+    UnoRule rule = UnoRule::GroupDraw;
+    UnoPhase phase = UnoPhase::Turn;
+    PlayerId tradeTarget = 0;
+    std::uint8_t required = 0;
+    std::uint8_t blockedSeats = 0;
+    std::array<UnoColor, MaxRoomSeats> reservedColors{
+        UnoColor::Wild, UnoColor::Wild, UnoColor::Wild, UnoColor::Wild, UnoColor::Wild, UnoColor::Wild};
+    PlayerId detected = 0;
+    std::array<std::uint8_t, UnoDetectionBytes> specialSlots{};
+    std::uint32_t discardRevision = 0;
+    PlayerId exchangeFrom = 0;
+    PlayerId exchangeTo = 0;
+    std::uint8_t exchangeCount = 0;
 };
 struct S2C_UnoHand {
     std::uint32_t revision = 0;

@@ -224,8 +224,8 @@ struct SetupWindow {
                 Label(dc, area, std::wstring(RuleNames[index]) + (on ? L" 금지" : L" 허용"), on ? Text : Muted, DT_CENTER);
             }
         } else if (settings.game == lobby::Game::Uno) {
-            Label(dc, {28, 345, 602, 370}, L"같은 색·숫자 또는 와일드를 내고, 먼저 패를 비우면 승리합니다.", Text);
-            Label(dc, {28, 371, 602, 394}, L"도약 · 다음 자리 건너뛰기      반전 · 진행 방향 바꾸기", Muted);
+            Label(dc, {28, 345, 602, 370}, L"7장으로 시작해 같은 색·숫자나 와일드를 내며 패를 비우는 게임입니다.", Text);
+            Label(dc, {28, 371, 602, 394}, L"경기 시작 룰렛에서 커스텀 와일드의 효과 하나를 정합니다.", Muted);
         }
         Round(dc, CloseButton, RGB(48, 38, 34), RGB(104, 78, 60));
         Round(dc, ApplyButton, Gold, Gold);

@@ -56,6 +56,7 @@ public:
     virtual ~Scene() = default;
     virtual void Update(float) {}
     virtual bool Animating() const { return false; }
+    virtual bool TakePanelRefresh() { return false; }
     virtual bool TracksPointer() const { return false; }
     virtual bool CapturesPointer() const { return false; }
     virtual std::optional<bool> FieldOverview() const { return std::nullopt; }

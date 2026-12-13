@@ -58,7 +58,8 @@ void Lobby::Handle(lobby::PlayerId id, std::string_view payload, bool local)
             Look(id, packet);
         } else if constexpr (std::is_same_v<Packet, C2S_ChessMove>) {
             Move(id, packet);
-        } else if constexpr (std::is_same_v<Packet, C2S_UnoPlay> || std::is_same_v<Packet, C2S_UnoDraw>) {
+        } else if constexpr (std::is_same_v<Packet, C2S_UnoPlay> || std::is_same_v<Packet, C2S_UnoDraw> ||
+                             std::is_same_v<Packet, C2S_UnoEffect>) {
             UnoAction(id, packet);
         } else if constexpr (std::is_same_v<Packet, C2S_HalliGalliAction>) {
             PlayHalliGalli(id, packet);
@@ -351,7 +352,8 @@ void Lobby::Move(lobby::PlayerId id, const lobby::C2S_ChessMove& packet)
     }
 }
 
-void Lobby::UnoAction(lobby::PlayerId id, const std::variant<lobby::C2S_UnoPlay, lobby::C2S_UnoDraw>& action)
+void Lobby::UnoAction(lobby::PlayerId id, const std::variant<lobby::C2S_UnoPlay, lobby::C2S_UnoDraw,
+                                                           lobby::C2S_UnoEffect>& action)
 {
     using namespace lobby;
     auto* room = FindRoom(id);
@@ -364,8 +366,10 @@ void Lobby::UnoAction(lobby::PlayerId id, const std::variant<lobby::C2S_UnoPlay,
         using Packet = std::decay_t<decltype(packet)>;
         if constexpr (std::is_same_v<Packet, C2S_UnoPlay>) {
             return match->Play(id, packet);
-        } else {
+        } else if constexpr (std::is_same_v<Packet, C2S_UnoDraw>) {
             return match->Draw(id, packet);
+        } else {
+            return match->Effect(id, packet);
         }
     }, action);
     if (error) {

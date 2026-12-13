@@ -43,7 +43,8 @@ private:
     void Start(lobby::PlayerId id);
     void Place(lobby::PlayerId id, lobby::C2S_PlaceStone packet);
     void Move(lobby::PlayerId id, const lobby::C2S_ChessMove& packet);
-    void UnoAction(lobby::PlayerId id, const std::variant<lobby::C2S_UnoPlay, lobby::C2S_UnoDraw>& action);
+    void UnoAction(lobby::PlayerId id,
+                   const std::variant<lobby::C2S_UnoPlay, lobby::C2S_UnoDraw, lobby::C2S_UnoEffect>& action);
     void PlayHalliGalli(lobby::PlayerId id, const lobby::C2S_HalliGalliAction& packet);
     template<class Packet>
     void PlayRummikub(lobby::PlayerId id, const Packet& packet);
