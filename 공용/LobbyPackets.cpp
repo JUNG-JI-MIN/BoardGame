@@ -101,8 +101,8 @@ void WriteCard(Writer& writer, UnoCard card)
 std::optional<UnoCard> ReadCard(Reader& reader)
 {
     const UnoCard card{static_cast<UnoColor>(reader.Byte()), static_cast<UnoMark>(reader.Byte())};
-    if (card.color > UnoColor::Wild || card.mark > UnoMark::Prism ||
-        (card.color == UnoColor::Wild) != (card.mark == UnoMark::Prism)) {
+    if (card.color > UnoColor::Wild || card.mark > UnoMark::Customizable ||
+        (card.color == UnoColor::Wild) != IsUnoWild(card.mark)) {
         return std::nullopt;
     }
     return card;
@@ -157,6 +157,13 @@ std::string Encode(const Request& request)
         } else if constexpr (std::is_same_v<Packet, C2S_UnoDraw>) {
             writer.TypeByte(Type::UnoDraw);
             writer.Number(packet.revision);
+        } else if constexpr (std::is_same_v<Packet, C2S_UnoEffect>) {
+            writer.TypeByte(Type::UnoEffect);
+            writer.Number(packet.revision);
+            writer.Number(packet.target);
+            writer.Byte(static_cast<std::uint8_t>(packet.color));
+            writer.Byte(packet.count);
+            for (const auto index : packet.indices) writer.Byte(index);
         }
     }, request);
     return std::move(writer.bytes);
@@ -226,6 +233,18 @@ std::string Encode(const Reply& reply)
             writer.Byte(packet.drawCount);
             writer.Byte(packet.canDraw ? 1 : 0);
             writer.Byte(packet.reversed ? 1 : 0);
+            writer.Byte(static_cast<std::uint8_t>(packet.rule));
+            writer.Byte(static_cast<std::uint8_t>(packet.phase));
+            writer.Number(packet.tradeTarget);
+            writer.Byte(packet.required);
+            writer.Byte(packet.blockedSeats);
+            for (const auto color : packet.reservedColors) writer.Byte(static_cast<std::uint8_t>(color));
+            writer.Number(packet.detected);
+            for (const auto bits : packet.specialSlots) writer.Byte(bits);
+            writer.Number(packet.discardRevision);
+            writer.Number(packet.exchangeFrom);
+            writer.Number(packet.exchangeTo);
+            writer.Byte(packet.exchangeCount);
         } else if constexpr (std::is_same_v<Packet, S2C_UnoHand>) {
             if (packet.cards.size() >= UnoDeckSize) throw std::length_error("Prism Relay hand is too large");
             writer.TypeByte(Type::UnoHand);
@@ -282,6 +301,13 @@ std::optional<Request> DecodeRequest(std::string_view payload)
         break;
     }
     case Type::UnoDraw: request = C2S_UnoDraw{reader.Number()}; break;
+    case Type::UnoEffect: {
+        C2S_UnoEffect action{reader.Number(), reader.Number(), static_cast<UnoColor>(reader.Byte()), reader.Byte(), {}};
+        for (auto& index : action.indices) index = reader.Byte();
+        if (action.color > UnoColor::Wild || action.count > UnoTradeLimit) return std::nullopt;
+        request = action;
+        break;
+    }
     default: return std::nullopt;
     }
     if (!reader.Done()) {
@@ -416,11 +442,29 @@ std::optional<Reply> DecodeReply(std::string_view payload)
         state.drawCount = reader.Byte();
         const auto canDraw = reader.Byte();
         const auto reversed = reader.Byte();
+        state.rule = static_cast<UnoRule>(reader.Byte());
+        state.phase = static_cast<UnoPhase>(reader.Byte());
+        state.tradeTarget = reader.Number();
+        state.required = reader.Byte();
+        state.blockedSeats = reader.Byte();
+        for (auto& color : state.reservedColors) {
+            color = static_cast<UnoColor>(reader.Byte());
+            if (color > UnoColor::Wild) return std::nullopt;
+        }
+        state.detected = reader.Number();
+        for (auto& bits : state.specialSlots) bits = reader.Byte();
+        state.discardRevision = reader.Number();
+        state.exchangeFrom = reader.Number();
+        state.exchangeTo = reader.Number();
+        state.exchangeCount = reader.Byte();
         if (state.activeColor >= UnoColor::Wild ||
-            (top->color != UnoColor::Wild && state.activeColor != top->color) ||
             ((state.turn == 0) == (state.winner == 0)) || total + state.drawCount > UnoDeckSize ||
             canDraw > 1 || reversed > 1 || (!canDraw && state.drawCount != 0) ||
-            (canDraw && total == UnoDeckSize)) {
+            (canDraw && total == UnoDeckSize) || state.rule >= UnoRule::Count || state.phase > UnoPhase::ReserveColor ||
+            (state.winner && state.phase != UnoPhase::Turn) || state.required > UnoTradeLimit ||
+            state.blockedSeats >= (1u << MaxRoomSeats) || state.discardRevision > state.revision ||
+            state.exchangeCount > UnoTradeLimit ||
+            (state.exchangeCount && (!state.exchangeFrom || !state.exchangeTo || state.exchangeFrom == state.exchangeTo))) {
             return std::nullopt;
         }
         state.canDraw = canDraw != 0;

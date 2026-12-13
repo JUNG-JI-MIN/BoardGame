@@ -41,7 +41,8 @@ private:
     void Start(lobby::PlayerId id);
     void Place(lobby::PlayerId id, lobby::C2S_PlaceStone packet);
     void Move(lobby::PlayerId id, const lobby::C2S_ChessMove& packet);
-    void UnoAction(lobby::PlayerId id, const std::variant<lobby::C2S_UnoPlay, lobby::C2S_UnoDraw>& action);
+    void UnoAction(lobby::PlayerId id,
+                   const std::variant<lobby::C2S_UnoPlay, lobby::C2S_UnoDraw, lobby::C2S_UnoEffect>& action);
     void Look(lobby::PlayerId id, lobby::C2S_TableLook packet);
     void ReturnToLobby(lobby::PlayerId id);
     Room* HostRoom(lobby::PlayerId id);

@@ -260,5 +260,18 @@
     <None Include="..\Textures\PrismRelay_Previous.dds"><Filter>리소스\텍스처</Filter></None>
     <None Include="..\Textures\PrismRelay_Next.dds"><Filter>리소스\텍스처</Filter></None>
     <None Include="..\Textures\PrismRelay_Pass.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_Eight.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_Nine.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_DrawTwo.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_DrawFour.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_Custom.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_RuleGroup.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_RuleAttack.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_RuleRecycle.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_RuleTrade.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_RulePass.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_RuleDetect.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_RuleReserve.dds"><Filter>리소스\텍스처</Filter></None>
+    <None Include="..\Textures\PrismRelay_RuleBlock.dds"><Filter>리소스\텍스처</Filter></None>
   </ItemGroup>
 </Project>

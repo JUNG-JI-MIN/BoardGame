@@ -19,6 +19,7 @@ struct RoomCamera {
     DirectX::XMFLOAT3 eye;
     DirectX::XMFLOAT3 target;
     float fov = 55;
+    float minimumHorizontalFov = 0;
 };
 
 struct RoomHeadPose {

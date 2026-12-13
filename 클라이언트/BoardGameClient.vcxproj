@@ -120,5 +120,18 @@
     <None Include="..\Textures\PrismRelay_Previous.dds" />
     <None Include="..\Textures\PrismRelay_Next.dds" />
     <None Include="..\Textures\PrismRelay_Pass.dds" />
+    <None Include="..\Textures\PrismRelay_Eight.dds" />
+    <None Include="..\Textures\PrismRelay_Nine.dds" />
+    <None Include="..\Textures\PrismRelay_DrawTwo.dds" />
+    <None Include="..\Textures\PrismRelay_DrawFour.dds" />
+    <None Include="..\Textures\PrismRelay_Custom.dds" />
+    <None Include="..\Textures\PrismRelay_RuleGroup.dds" />
+    <None Include="..\Textures\PrismRelay_RuleAttack.dds" />
+    <None Include="..\Textures\PrismRelay_RuleRecycle.dds" />
+    <None Include="..\Textures\PrismRelay_RuleTrade.dds" />
+    <None Include="..\Textures\PrismRelay_RulePass.dds" />
+    <None Include="..\Textures\PrismRelay_RuleDetect.dds" />
+    <None Include="..\Textures\PrismRelay_RuleReserve.dds" />
+    <None Include="..\Textures\PrismRelay_RuleBlock.dds" />
   </ItemGroup>
 </Project>

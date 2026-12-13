@@ -53,6 +53,7 @@ public:
     virtual ~Scene() = default;
     virtual void Update(float) {}
     virtual bool Animating() const { return false; }
+    virtual bool TakePanelRefresh() { return false; }
     virtual bool TracksPointer() const { return false; }
     virtual void ApplyRoomState(const lobby::S2C_RoomState&) {}
     virtual bool Draw(RoomRenderer& renderer, const LobbyView& room) const = 0;

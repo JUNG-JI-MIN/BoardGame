@@ -717,13 +717,16 @@ void RoomRenderer::Resources::BeginFrame(const LobbyView& lobby, const RoomCamer
         UpdateHead(index, pose, capacity, changed);
     }
 
-    if (!hasFrame_ || camera.fov != camera_.fov || !SamePosition(camera.eye, camera_.eye) ||
+    if (!hasFrame_ || camera.fov != camera_.fov || camera.minimumHorizontalFov != camera_.minimumHorizontalFov ||
+        !SamePosition(camera.eye, camera_.eye) ||
         !SamePosition(camera.target, camera_.target)) {
         camera_ = camera;
         const auto eye = XMVectorSet(camera.eye.x, camera.eye.y, camera.eye.z, 1);
         const auto view = XMMatrixLookAtLH(eye, XMLoadFloat3(&camera.target), XMVectorSet(0, 1, 0, 0));
         const float aspect = static_cast<float>(width_) / static_cast<float>(height_);
-        const auto projection = XMMatrixPerspectiveFovLH(XMConvertToRadians(camera.fov), aspect, 0.10f, 30.0f);
+        const auto horizontal = XMConvertToRadians(camera.minimumHorizontalFov);
+        const auto vertical = std::max(XMConvertToRadians(camera.fov), 2.0f * std::atan(std::tan(horizontal * 0.5f) / aspect));
+        const auto projection = XMMatrixPerspectiveFovLH(vertical, aspect, 0.10f, 30.0f);
         FrameConstants frame{};
         XMStoreFloat4x4(&frame.viewProjection, view * projection);
         inverseViewProjection_.reset();

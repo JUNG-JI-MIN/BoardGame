@@ -7,7 +7,10 @@
 enum class RoomMaterial : std::size_t {
     Oak, Walnut, Planks, Brick, Plaster, Brass, Felt, Stone,
     UnoZero, UnoOne, UnoTwo, UnoThree, UnoFour, UnoFive, UnoSix, UnoSeven, UnoLeap, UnoReverse, UnoPrism,
-    UnoBack, UnoSubmit, UnoPrevious, UnoNext, UnoPass, Count
+    UnoBack, UnoSubmit, UnoPrevious, UnoNext, UnoPass,
+    UnoEight, UnoNine, UnoDrawTwo, UnoDrawFour, UnoCustom,
+    UnoRuleGroup, UnoRuleAttack, UnoRuleRecycle, UnoRuleTrade, UnoRulePass, UnoRuleDetect, UnoRuleReserve, UnoRuleBlock,
+    Count
 };
 
 struct MaterialDefinition {
@@ -40,5 +43,18 @@ inline constexpr MaterialDefinition RoomMaterialDefinitions[]{
     {RoomMaterial::UnoPrevious, IDR_PRISM_RELAY_PREVIOUS, IDR_PRISM_RELAY_NORMAL, 0.74f, 0.0f},
     {RoomMaterial::UnoNext, IDR_PRISM_RELAY_NEXT, IDR_PRISM_RELAY_NORMAL, 0.74f, 0.0f},
     {RoomMaterial::UnoPass, IDR_PRISM_RELAY_PASS, IDR_PRISM_RELAY_NORMAL, 0.74f, 0.0f},
+    {RoomMaterial::UnoEight, IDR_PRISM_RELAY_EIGHT, IDR_PRISM_RELAY_NORMAL, 0.74f, 0.0f},
+    {RoomMaterial::UnoNine, IDR_PRISM_RELAY_NINE, IDR_PRISM_RELAY_NORMAL, 0.74f, 0.0f},
+    {RoomMaterial::UnoDrawTwo, IDR_PRISM_RELAY_DRAW_TWO, IDR_PRISM_RELAY_NORMAL, 0.74f, 0.0f},
+    {RoomMaterial::UnoDrawFour, IDR_PRISM_RELAY_DRAW_FOUR, IDR_PRISM_RELAY_NORMAL, 0.74f, 0.0f},
+    {RoomMaterial::UnoCustom, IDR_PRISM_RELAY_CUSTOM, IDR_PRISM_RELAY_NORMAL, 0.74f, 0.0f},
+    {RoomMaterial::UnoRuleGroup, IDR_PRISM_RELAY_RULE_GROUP, IDR_PRISM_RELAY_NORMAL, 0.74f, 0.0f},
+    {RoomMaterial::UnoRuleAttack, IDR_PRISM_RELAY_RULE_ATTACK, IDR_PRISM_RELAY_NORMAL, 0.74f, 0.0f},
+    {RoomMaterial::UnoRuleRecycle, IDR_PRISM_RELAY_RULE_RECYCLE, IDR_PRISM_RELAY_NORMAL, 0.74f, 0.0f},
+    {RoomMaterial::UnoRuleTrade, IDR_PRISM_RELAY_RULE_TRADE, IDR_PRISM_RELAY_NORMAL, 0.74f, 0.0f},
+    {RoomMaterial::UnoRulePass, IDR_PRISM_RELAY_RULE_PASS, IDR_PRISM_RELAY_NORMAL, 0.74f, 0.0f},
+    {RoomMaterial::UnoRuleDetect, IDR_PRISM_RELAY_RULE_DETECT, IDR_PRISM_RELAY_NORMAL, 0.74f, 0.0f},
+    {RoomMaterial::UnoRuleReserve, IDR_PRISM_RELAY_RULE_RESERVE, IDR_PRISM_RELAY_NORMAL, 0.74f, 0.0f},
+    {RoomMaterial::UnoRuleBlock, IDR_PRISM_RELAY_RULE_BLOCK, IDR_PRISM_RELAY_NORMAL, 0.74f, 0.0f},
 };
 static_assert(std::size(RoomMaterialDefinitions) == static_cast<std::size_t>(RoomMaterial::Count));
