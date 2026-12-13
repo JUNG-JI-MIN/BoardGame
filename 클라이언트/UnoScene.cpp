@@ -382,6 +382,7 @@ constexpr float PileWidth = 0.248f, PileDepth = 0.350f, DiscardLift = 0.019f;
 constexpr float PlayDuration = 0.34f, DrawDuration = 0.37f, DrawStagger = 0.095f;
 constexpr float HandSlideDuration = 0.18f;
 constexpr float TurnGlowDuration = 0.85f;
+constexpr float WildFaceEmission = 0.06f;
 constexpr float RouletteDuration = static_cast<float>(UnoRouletteMilliseconds) / 1000.0f;
 constexpr float RouletteReveal = 0.67f;
 constexpr float ExchangeStagger = 0.10f, ExchangeDelay = 0.24f;
@@ -494,7 +495,7 @@ private:
 };
 
 RoomObject FlyingCard(CardPose from, CardPose to, float progress, float facing,
-                      RoomMaterial material, XMFLOAT4 tint, float roll)
+                      RoomMaterial material, XMFLOAT4 tint, float roll, float emission = 0.25f)
 {
     const float t = Ease(progress);
     const auto pose = Interpolate(from, to, t);
@@ -502,7 +503,7 @@ RoomObject FlyingCard(CardPose from, CardPose to, float progress, float facing,
     const auto world = XMMatrixScaling(pose.width, 0.006f, pose.depth) *
         XMMatrixRotationZ(roll) *
         XMMatrixTranslation(pose.x, Tabletop + pose.lift + arc, pose.z) * XMMatrixRotationY(facing);
-    return MakeRoomObject(RoomShape::Box, material, world, tint, 0.25f);
+    return MakeRoomObject(RoomShape::Box, material, world, tint, emission);
 }
 
 void PanelLabel(HDC dc, RECT area, std::wstring_view text, COLORREF color, UINT align = DT_LEFT)
@@ -729,7 +730,8 @@ void UnoScene::MakeMovingCards(std::vector<RoomObject>& cards) const
         from.lift = SelectedLift;
         const float progress = play.elapsed / PlayDuration;
         cards.push_back(FlyingCard(from, discard, progress, facing_, CardFace(play.card.mark),
-                                  Color(play.card.color), 0.12f * std::sin(XM_PI * progress)));
+                                  Color(play.card.color), 0.12f * std::sin(XM_PI * progress),
+                                  IsUnoWild(play.card.mark) ? WildFaceEmission : 0.25f));
     }
     if (drawnCards_) {
         const auto& draw = *drawnCards_;
@@ -747,7 +749,8 @@ void UnoScene::MakeMovingCards(std::vector<RoomObject>& cards) const
             const float roll = showFace ? XM_PIDIV2 * (1.0f - Ease((progress - flipAt) / (1.0f - flipAt))) :
                                           -XM_PIDIV2 * Ease(progress / flipAt);
             cards.push_back(FlyingCard(from, to, progress, facing_, showFace ? CardFace(card.mark) : RoomMaterial::UnoBack,
-                                      showFace ? Color(card.color) : Paper, roll));
+                                      showFace ? Color(card.color) : Paper, roll,
+                                      showFace && IsUnoWild(card.mark) ? WildFaceEmission : 0.25f));
         }
     }
     if (exchange_) {
@@ -908,8 +911,8 @@ void UnoScene::RefreshTable()
     const auto shownColor = PlayInFlight() ? playedCard_->previousColor : state_->activeColor;
     tile(DiscardX, PileZ, 0.282f, 0.388f, 0.010f, RoomMaterial::Walnut, Paper);
     tile(DiscardX, PileZ, PileWidth, PileDepth, DiscardLift, CardFace(shownTop.mark),
-         Color(shownTop.color == lobby::UnoColor::Wild ? shownColor : shownTop.color), 0.27f);
-    tile(0, PileZ, 0.085f, 0.122f, 0.012f, RoomMaterial::UnoPrism, Color(shownColor), 0.28f);
+         Color(shownTop.color), IsUnoWild(shownTop.mark) ? WildFaceEmission : 0.27f);
+    tile(0, PileZ, 0.085f, 0.122f, 0.012f, RoomMaterial::Plaster, Color(shownColor), 0.28f);
     if (state_->canDraw) {
         tile(DeckX, PileZ + 0.014f, 0.252f, 0.357f, 0.006f, RoomMaterial::UnoBack, Paper);
         button(Control::Draw, DeckX, PileZ, PileWidth, PileDepth, RoomMaterial::UnoBack, CanDrawOrPass());
@@ -950,7 +953,8 @@ void UnoScene::RefreshTable()
                  pose.depth + std::min(0.008f, pose.depth * 0.10f), 0.004f, RoomMaterial::Brass,
                  selected ? Paper : GoldEdge, selected ? 0.95f : 0.54f);
         }
-        tile(pose.x, pose.z, pose.width, pose.depth, selected ? SelectedLift : HandLift, CardFace(card.mark), tint, 0.23f);
+        tile(pose.x, pose.z, pose.width, pose.depth, selected ? SelectedLift : HandLift, CardFace(card.mark), tint,
+             IsUnoWild(card.mark) ? WildFaceEmission : 0.23f);
         if (playable || picking) {
             hits_.push_back({picking ? Control::EffectCard : Control::Card, index,
                 pose.x, pose.z, pose.width, pose.depth, selected});
@@ -964,7 +968,7 @@ void UnoScene::RefreshTable()
             const auto color = static_cast<UnoColor>(index);
             const float x = -0.42f + static_cast<float>(index) * 0.155f;
             if (choice_ == color) tile(x, ControlZ, 0.142f, 0.151f, 0.006f, RoomMaterial::Brass, Paper, 0.95f);
-            tile(x, ControlZ, 0.123f, 0.130f, 0.015f, RoomMaterial::UnoPrism, Color(color), 0.28f);
+            tile(x, ControlZ, 0.123f, 0.130f, 0.015f, RoomMaterial::Plaster, Color(color), 0.28f);
             if (MyTurn() || reserving) hits_.push_back({Control::Color, index, x, ControlZ, 0.142f, 0.151f});
         }
     }
@@ -1119,10 +1123,13 @@ void UnoScene::DrawPanel(HDC dc, RECT area, const LobbyView& room, const std::ws
     } else if (state_->blockedSeats & (1u << static_cast<std::size_t>(focus_.Seat())) && MyTurn()) {
         hint = L"특수 봉인 · 이번 차례에는 숫자만 낼 수 있습니다.";
     } else if (MyTurn()) {
-        if (selected_ && hand_->cards[*selected_].mark == lobby::UnoMark::Customizable) {
-            hint = std::wstring(L"색 선택 → 체크\n") + RuleHints[rule];
-        } else if (selected_ && hand_->cards[*selected_].color == lobby::UnoColor::Wild && !choice_) {
-            hint = L"와일드 색 선택 → 체크로 제출";
+        const auto mark = selected_ ? hand_->cards[*selected_].mark : lobby::UnoMark::Zero;
+        if (mark == lobby::UnoMark::Customizable) {
+            hint = std::wstring(L"커스텀 · 색 선택 → 체크\n") + RuleHints[rule];
+        } else if (mark == lobby::UnoMark::WildDrawFour) {
+            hint = L"와일드 +4 · 색 선택 → 체크\n다음 사람에게 4장";
+        } else if (mark == lobby::UnoMark::Wild) {
+            hint = L"일반 와일드 · 색 선택 → 체크";
         } else if (!state_->canDraw) {
             hint = CanDrawOrPass() ? L"덱 소진 · 왼쪽 화살표로 차례 넘기기" :
                                      L"덱 소진 · 빛나는 카드 선택 후 제출";
