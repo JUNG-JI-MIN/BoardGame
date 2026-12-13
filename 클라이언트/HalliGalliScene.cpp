@@ -146,7 +146,7 @@ constexpr float FlipTime = 0.24f;
 constexpr float RingTime = 0.38f;
 constexpr float CollectTime = 0.86f;
 constexpr float SlideTime = 0.48f;
-constexpr float TurnMarkerTime = 0.32f;
+constexpr float DeckRadius = 1.02f;
 
 constexpr XMFLOAT4 Ivory{1.0f, 0.98f, 0.92f, 1};
 constexpr XMFLOAT4 Gold{1.0f, 0.76f, 0.33f, 1};
@@ -171,7 +171,7 @@ XMFLOAT3 SeatAt(std::size_t seat, std::size_t capacity, float radius, float y)
 
 XMFLOAT3 DeckAt(std::size_t seat, std::size_t capacity)
 {
-    return SeatAt(seat, capacity, 1.02f, Tabletop + CardHeight * 0.5f);
+    return SeatAt(seat, capacity, DeckRadius, Tabletop + CardHeight * 0.5f);
 }
 
 int DeckLayers(std::uint8_t remaining)
@@ -241,7 +241,7 @@ const std::vector<RoomObject>& HalliGalliTable()
 }
 
 HalliGalliScene::HalliGalliScene(const S2C_RoomState& room, const RoomCamera& entry)
-    : focus_(std::span(room.seats).first(room.capacity), room.self, entry, Tabletop, 2.02f, true),
+    : TableGameScene(room, entry, Tabletop, 2.02f, true),
       seats_(room.seats), capacity_(room.capacity)
 {
     tableObjects_.reserve(MaxRoomSeats * 7);
@@ -250,9 +250,8 @@ HalliGalliScene::HalliGalliScene(const S2C_RoomState& room, const RoomCamera& en
 
 void HalliGalliScene::Update(float seconds)
 {
-    focus_.Update(seconds);
+    TableGameScene::Update(seconds);
     animationTime_ = std::max(0.0f, animationTime_ - seconds);
-    turnMarkerTime_ = std::max(0.0f, turnMarkerTime_ - seconds);
     if (collection_) {
         collection_->time -= seconds;
         if (collection_->time <= 0) collection_.reset();
@@ -278,7 +277,7 @@ bool HalliGalliScene::ApplyHalliGalliState(const S2C_HalliGalliState& state)
             collection_ = Collection{state_.seats, state.ringer, CollectTime};
         }
     }
-    if (state.turn != state_.turn) turnMarkerTime_ = state.turn == HalliGalliNoSeat ? 0 : TurnMarkerTime;
+    SetTurnSeat(state.turn < capacity_ ? std::optional<std::size_t>{state.turn} : std::nullopt);
     state_ = state;
     hover_.reset();
     animationTime_ = state_.actor == HalliGalliNoSeat ? 0 :
@@ -362,27 +361,9 @@ Request HalliGalliScene::BeginAction(HalliGalliAction action)
 
 std::optional<Request> HalliGalliScene::KeyDown(WPARAM key)
 {
-    if (key != VK_SPACE || !CanRing()) return std::nullopt;
+    if (key != VK_SPACE) return TableGameScene::KeyDown(key);
+    if (!CanRing()) return std::nullopt;
     return BeginAction(HalliGalliAction::Ring);
-}
-
-std::array<RoomObject, 3> HalliGalliScene::TurnMarker() const
-{
-    const auto deck = DeckTopAt(state_.turn, capacity_, state_.seats[state_.turn].remaining);
-    const auto& eye = focus_.Camera().eye;
-    const float facing = std::atan2(eye.x - deck.x, eye.z - deck.z);
-    const bool self = state_.turn == focus_.Seat();
-    const auto color = self ? Gold : Teal;
-    const float progress = turnMarkerTime_ / TurnMarkerTime;
-    const auto anchor = XMMatrixRotationY(facing) *
-        XMMatrixTranslation(deck.x, deck.y + 0.055f + 0.09f * progress * progress, deck.z);
-    const auto bar = [&](float x, float y, float length, float rotation) {
-        return MakeRoomObject(RoomShape::Box, RoomMaterial::Plaster,
-            XMMatrixScaling(0.030f, length, 0.025f) * XMMatrixRotationZ(rotation) *
-            XMMatrixTranslation(x, y, 0) * anchor, color, 0.86f + progress * 0.46f);
-    };
-    return {bar(0, 0.111f, 0.150f, 0), bar(-0.041f, 0.044f, 0.126f, XM_PIDIV4),
-            bar(0.041f, 0.044f, 0.126f, -XM_PIDIV4)};
 }
 
 std::optional<HalliGalliAction> HalliGalliScene::ActionAt(POINT point, const RoomRenderer& renderer) const
@@ -490,8 +471,9 @@ bool HalliGalliScene::Draw(RoomRenderer& renderer, const LobbyView& room) const
         effect = Part(RoomShape::Box, RoomMaterial::Stone, deck, {0.35f, 0.012f, 0.43f}, Teal, 0.55f,
                       RoomSeatFacing(static_cast<std::size_t>(focus_.Seat()), capacity_));
     }
-    const auto arrow = state_.turn < capacity_ ? std::optional{TurnMarker()} : std::nullopt;
-    const auto marker = arrow ? std::span<const RoomObject>(*arrow) : std::span<const RoomObject>{};
+    std::array<RoomObject, 3> arrow;
+    const float markerHeight = Tabletop + 2.5f * CardHeight + 0.062f;
+    const auto marker = std::span(arrow).first(BuildTurnArrow(DeckRadius, markerHeight, arrow));
     const auto keyHint = CanReturnToLobby() ? std::nullopt :
         std::optional{RoomKeyHint{L"🔔", L"SPACE", CanRing()}};
 

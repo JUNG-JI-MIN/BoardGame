@@ -37,19 +37,18 @@ private:
 
 const std::vector<RoomObject>& RummikubTableGeometry();
 
-class RummikubScene final : public Scene {
+class RummikubScene final : public TableGameScene {
 public:
     RummikubScene(const lobby::S2C_RoomState& room, const RoomCamera& entry);
 
     void Update(float seconds) override;
-    bool Animating() const override { return focus_.Animating() || turnFlash_ > 0; }
+    bool Animating() const override { return TableGameScene::Animating() || turnFlash_ > 0; }
     bool Draw(RoomRenderer& renderer, const LobbyView& room) const override;
     void DrawPanel(HDC dc, RECT area, const LobbyView& room, const std::wstring& status) const override;
     bool CanReturnToLobby() const override { return state_.revision && state_.turn == 0; }
     void ApplyRoomState(const lobby::S2C_RoomState& room) override;
     bool ApplyRummikubState(const lobby::S2C_RummikubState& state) override;
     bool ApplyRummikubRack(const lobby::S2C_RummikubRack& rack) override;
-    void ApplyTableLook(const lobby::S2C_PlayerLook& look) override { focus_.Apply(look); }
     std::optional<lobby::Request> Pointer(ScenePointer action, POINT point, const RoomRenderer& renderer) override;
     void OnRejection() override;
 
@@ -62,14 +61,13 @@ private:
     bool LockedRow(std::size_t row) const;
     void Restore();
     void RefreshObjects();
-    std::size_t BuildTurnIndicators(const lobby::S2C_RoomState& room, std::span<RoomObject, 4> objects) const;
+    std::size_t BuildTurnIndicators(std::span<RoomObject, 4> objects) const;
     void SelectSlot(Slot slot);
     void MoveSelected(Slot slot);
     std::optional<lobby::Request> UseControl(std::size_t control);
     std::size_t TablePages() const;
     std::size_t RackPages() const;
 
-    TableFocus focus_;
     lobby::PlayerId self_;
     float facing_;
     lobby::S2C_RummikubState state_;

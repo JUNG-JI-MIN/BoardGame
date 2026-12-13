@@ -16,6 +16,7 @@ public:
     ~ClientOptions();
 
     const std::string& Nickname() const { return nickname_; }
+    bool ShowChatTimestamps() const { return showChatTimestamps_; }
     void ShowSettings(HWND owner);
     static std::optional<JoinTarget> ShowJoin(HWND owner, const JoinTarget& previous);
     void PlayClick();
@@ -28,4 +29,5 @@ private:
     std::unique_ptr<Audio> audio_;
     std::string nickname_;
     int volume_ = 70;
+    bool showChatTimestamps_ = true;
 };

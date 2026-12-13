@@ -316,14 +316,14 @@ const std::vector<RoomObject>& RummikubTableGeometry()
 }
 
 RummikubScene::RummikubScene(const lobby::S2C_RoomState& room, const RoomCamera& entry)
-    : focus_(std::span(room.seats).first(room.capacity), room.self, entry, Top, 1.81f, true),
+    : TableGameScene(room, entry, Top, 1.81f, true),
       self_(room.self), facing_(RoomSeatFacing(static_cast<std::size_t>(focus_.Seat()), room.capacity))
 {
 }
 
 void RummikubScene::Update(float seconds)
 {
-    focus_.Update(seconds);
+    TableGameScene::Update(seconds);
     turnFlash_ = std::max(0.0f, turnFlash_ - seconds);
 }
 
@@ -355,6 +355,7 @@ bool RummikubScene::ApplyRummikubState(const lobby::S2C_RummikubState& state)
         turnFlash_ = state.turn == self_ ? TurnFlashSeconds : 0.0f;
     }
     state_ = state;
+    SetTurnPlayer(state.turn);
     Restore();
     return true;
 }
@@ -556,15 +557,12 @@ std::optional<lobby::Request> RummikubScene::Pointer(ScenePointer action, POINT 
     return std::nullopt;
 }
 
-std::size_t RummikubScene::BuildTurnIndicators(const lobby::S2C_RoomState& room, std::span<RoomObject, 4> objects) const
+std::size_t RummikubScene::BuildTurnIndicators(std::span<RoomObject, 4> objects) const
 {
-    if (state_.turn == 0) return 0;
-    const auto seats = std::span(room.seats).first(room.capacity);
-    const auto active = std::find_if(seats.begin(), seats.end(),
-                                     [&](const auto& seat) { return seat.id == state_.turn; });
-    if (active == seats.end()) return 0;
+    const auto facing = TurnFacing();
+    if (!facing) return 0;
 
-    const float seatFacing = RoomSeatFacing(static_cast<std::size_t>(active - seats.begin()), room.capacity);
+    const float seatFacing = *facing;
     const float relative = seatFacing - facing_;
     // Place the badge along the seat's direction, outside the tile lanes and rack.
     const float along = std::cos(relative);
@@ -593,8 +591,7 @@ std::size_t RummikubScene::BuildTurnIndicators(const lobby::S2C_RoomState& room,
 bool RummikubScene::Draw(RoomRenderer& renderer, const LobbyView& room) const
 {
     std::array<RoomObject, 4> turnObjects{};
-    const auto* state = room.Room();
-    const auto count = state ? BuildTurnIndicators(*state, turnObjects) : 0;
+    const auto count = BuildTurnIndicators(turnObjects);
     return DrawWorld(renderer, room, focus_.Camera(), lobby::Game::Rummikub, false,
                      {objects_, std::span(turnObjects).first(count)},
                      focus_.FirstPerson() ? focus_.Seat() : -1, focus_.HeadPoses(), focus_.LookingAtTable());

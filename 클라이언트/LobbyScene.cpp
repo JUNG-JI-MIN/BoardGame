@@ -78,12 +78,17 @@ void LobbyView::SetState(lobby::S2C_RoomState room)
     for (std::size_t index = 0; index < room.seats.size(); ++index) {
         const auto& seat = room.seats[index];
         auto name = ToWide(seat.name);
-        lookLabels_[index] = seat.id != 0 ? name + L" 보기" : L"";
-        if (seat.id == room.host) name += L" · 방장";
-        if (seat.id == room.self) name += L" · 나";
-        if (room.game == lobby::Game::Rummikub && seat.id != 0) {
-            if (room.playing) name = std::to_wstring(index + 1) + L"번 " + name;
-            else if (index >= lobby::PlaySeatLimit(room.game)) name += L" · 관전";
+        lookLabels_[index].clear();
+        if (seat.id != 0) {
+            if (room.playing) {
+                name = std::to_wstring(index + 1) + L"번 " + name;
+            }
+            lookLabels_[index] = name + L" 보기";
+            if (seat.id == room.host) name += L" · 방장";
+            if (seat.id == room.self) name += L" · 나";
+            if (!room.playing && room.game == lobby::Game::Rummikub && index >= lobby::PlaySeatLimit(room.game)) {
+                name += L" · 관전";
+            }
         }
         seatLabels_[index] = std::move(name);
     }

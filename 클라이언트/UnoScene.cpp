@@ -243,7 +243,7 @@ void PanelLabel(HDC dc, RECT area, std::wstring_view text, COLORREF color, UINT 
 }
 
 UnoScene::UnoScene(const lobby::S2C_RoomState& room, const RoomCamera& entry)
-    : focus_(std::span(room.seats).first(room.capacity), room.self, entry, Tabletop, 1.49f),
+    : TableGameScene(room, entry, Tabletop, 1.49f),
       self_(room.self), seats_(room.seats), capacity_(room.capacity),
       facing_(RoomSeatFacing(static_cast<std::size_t>(focus_.Seat()), capacity_))
 {
@@ -257,7 +257,7 @@ UnoScene::UnoScene(const lobby::S2C_RoomState& room, const RoomCamera& entry)
 
 void UnoScene::Update(float seconds)
 {
-    focus_.Update(seconds);
+    TableGameScene::Update(seconds);
     UpdateCardMotion(seconds);
     if (turnGlowRemaining_ > 0.0f && focus_.FirstPerson()) {
         turnGlowRemaining_ = std::max(0.0f, turnGlowRemaining_ - seconds);
@@ -267,7 +267,7 @@ void UnoScene::Update(float seconds)
 
 bool UnoScene::Animating() const
 {
-    return focus_.Animating() || turnGlowRemaining_ > 0.0f || PlayInFlight() || drawnCards_;
+    return TableGameScene::Animating() || turnGlowRemaining_ > 0.0f || PlayInFlight() || drawnCards_;
 }
 
 bool UnoScene::PlayInFlight() const
@@ -275,31 +275,26 @@ bool UnoScene::PlayInFlight() const
     return playedCard_ && playedCard_->elapsed < PlayDuration;
 }
 
-void UnoScene::RefreshTurnArrow(lobby::PlayerId turn)
+std::size_t UnoScene::BuildTurnIndicators(std::span<RoomObject, 3> arrow) const
 {
-    turnArrow_.clear();
-    turnGlowRemaining_ = 0.0f;
-    if (turn == 0) return;
-    const auto seat = std::find_if(seats_.begin(), seats_.end(), [turn](const auto& player) { return player.id == turn; });
-    if (seat == seats_.end()) return;
+    const auto facing = TurnFacing();
+    if (!facing) return 0;
 
-    // Seat-local negative Z points outward from the center of the table.
-    const float facing = RoomSeatFacing(static_cast<std::size_t>(seat - seats_.begin()), capacity_);
-    const auto bar = [&](float x, float z, float depth, float localAngle) {
-        turnArrow_.push_back(Tile(x, z, 0.036f, depth, Tabletop + 0.012f, facing,
-                                  RoomMaterial::Brass, GoldEdge, 0.0f, localAngle));
+    const float emission = 0.67f + 0.60f * turnGlowRemaining_ / TurnGlowDuration;
+    const auto color = state_->turn == self_ ? GoldEdge : XMFLOAT4{0.26f, 0.92f, 0.81f, 1};
+    const auto bar = [&](float x, float z, float depth, float angle) {
+        return Tile(x, z, 0.036f, depth, Tabletop + 0.012f, *facing,
+                    RoomMaterial::Brass, color, emission, angle);
     };
-    bar(0.0f, -1.061f, 0.112f, 0.0f);
-    bar(-0.043f, -1.105f, 0.116f, -0.82f);
-    bar(0.043f, -1.105f, 0.116f, 0.82f);
-    if (turn == self_) turnGlowRemaining_ = TurnGlowDuration;
-    UpdateTurnGlow();
+    arrow[0] = bar(0.0f, -1.061f, 0.112f, 0.0f);
+    arrow[1] = bar(-0.043f, -1.105f, 0.116f, -0.82f);
+    arrow[2] = bar(0.043f, -1.105f, 0.116f, 0.82f);
+    return arrow.size();
 }
 
 void UnoScene::UpdateTurnGlow()
 {
     const float strength = turnGlowRemaining_ / TurnGlowDuration;
-    for (auto& bar : turnArrow_) bar.surface.w = 0.67f + 0.60f * strength;
     for (auto& light : handLights_) light.tint.w = 0.86f * strength;
 }
 
@@ -333,8 +328,12 @@ bool UnoScene::ApplyUnoState(const lobby::S2C_UnoState& state)
                 hand_->revision, HandX(index % CardsPerPage, HandPageCount(hand_->cards.size(), page_))};
         }
     }
+    if (!state_ || state_->turn != state.turn) {
+        turnGlowRemaining_ = state.turn == self_ ? TurnGlowDuration : 0.0f;
+        UpdateTurnGlow();
+    }
     state_ = state;
-    RefreshTurnArrow(state.turn);
+    SetTurnPlayer(state.turn);
     selected_.reset();
     choice_.reset();
     RefreshTable();
@@ -593,7 +592,9 @@ bool UnoScene::Draw(RoomRenderer& renderer, const LobbyView& room) const
     if (turnGlowRemaining_ > 0.0f) lights = handLights_;
     std::vector<RoomObject> movingCards;
     MakeMovingCards(movingCards);
-    return DrawWorld(renderer, room, focus_.Camera(), lobby::Game::Uno, false, {objects_, movingCards, turnArrow_, lights},
+    std::array<RoomObject, 3> arrow;
+    const auto turn = std::span(arrow).first(BuildTurnIndicators(arrow));
+    return DrawWorld(renderer, room, focus_.Camera(), lobby::Game::Uno, false, {objects_, movingCards, turn, lights},
                      focus_.FirstPerson() ? focus_.Seat() : -1, focus_.HeadPoses(), focus_.LookingAtTable());
 }
 

@@ -17,18 +17,17 @@ private:
 };
 }
 
-class OmokScene final : public Scene {
+class OmokScene final : public TableGameScene {
 public:
     OmokScene(const lobby::S2C_RoomState& room, const RoomCamera& entryCamera);
 
     void Update(float seconds) override;
-    bool Animating() const override { return animatedCell_ >= 0 || focus_.Animating(); }
+    bool Animating() const override { return animatedCell_ >= 0 || TableGameScene::Animating(); }
     bool TracksPointer() const override { return true; }
     bool Draw(RoomRenderer& renderer, const LobbyView& room) const override;
     void DrawPanel(HDC dc, RECT area, const LobbyView& room, const std::wstring& status) const override;
     bool CanReturnToLobby() const override { return state_.turn == lobby::Stone::Empty; }
     bool ApplyOmokState(const lobby::S2C_OmokState& state) override;
-    void ApplyTableLook(const lobby::S2C_PlayerLook& look) override { focus_.Apply(look); }
     void ApplyDefeat(lobby::PlayerId player) override { focus_.LookAtDefeated(player); }
     std::optional<lobby::Request> Pointer(ScenePointer action, POINT point, const RoomRenderer& renderer) override;
     void OnRejection() override { pending_.reset(); }
@@ -38,7 +37,6 @@ private:
     std::optional<POINT> Intersection(const RoomRenderer& renderer) const;
     void RefreshStones();
 
-    TableFocus focus_;
     lobby::Stone color_;
     bool spectator_;
     std::optional<POINT> pointer_;

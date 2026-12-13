@@ -20,6 +20,8 @@ public:
     void ApplySeats(std::span<const lobby::Player> players);
     const RoomCamera& Camera() const { return camera_; }
     int Seat() const { return static_cast<int>(seat_); }
+    std::size_t SeatCount() const { return players_.size(); }
+    std::optional<std::size_t> SeatOf(lobby::PlayerId player) const;
     bool FirstPerson() const { return age_ >= 0.64f; }
     bool LookingAtTable() const { return target_ == 0; }
     bool Ready() const { return turnTime_ >= duration_; }
@@ -80,4 +82,29 @@ protected:
                    std::optional<lobby::Game> game = {}, bool preview = false, RoomDrawLists objects = {},
                    int hiddenSeat = -1, std::span<const RoomHeadPose> poses = {}, bool showPlayerLinks = false,
                    std::span<const RoomWorldLabel> labels = {}, std::optional<RoomKeyHint> keyHint = {}) const;
+};
+
+class TableGameScene : public Scene {
+public:
+    void Update(float seconds) override;
+    bool Animating() const override { return focus_.Animating() || turnElapsed_ < TurnSlideTime; }
+    void ApplyTableLook(const lobby::S2C_PlayerLook& look) override { focus_.Apply(look); }
+    std::optional<lobby::Request> KeyDown(WPARAM key) override;
+
+protected:
+    TableGameScene(const lobby::S2C_RoomState& room, const RoomCamera& entry, float tableHeight,
+                   float tableClearance = 1.34f, bool startAtTable = false);
+    void SetTurnPlayer(lobby::PlayerId player);
+    void SetTurnSeat(std::optional<std::size_t> seat);
+    std::optional<float> TurnFacing() const;
+    std::size_t BuildTurnArrow(float radius, float height, std::span<RoomObject, 3> arrow) const;
+
+    TableFocus focus_;
+
+private:
+    static constexpr float TurnSlideTime = 0.40f;
+    std::optional<std::size_t> turnSeat_;
+    float turnFrom_ = 0;
+    float turnTo_ = 0;
+    float turnElapsed_ = TurnSlideTime;
 };

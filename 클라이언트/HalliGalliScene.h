@@ -35,14 +35,14 @@ private:
 
 const std::vector<RoomObject>& HalliGalliTable();
 
-class HalliGalliScene final : public Scene {
+class HalliGalliScene final : public TableGameScene {
 public:
     HalliGalliScene(const lobby::S2C_RoomState& room, const RoomCamera& entry);
 
     void Update(float seconds) override;
     bool Animating() const override
     {
-        return focus_.Animating() || animationTime_ > 0 || turnMarkerTime_ > 0 || collection_.has_value();
+        return TableGameScene::Animating() || animationTime_ > 0 || collection_.has_value();
     }
     bool TracksPointer() const override { return true; }
     bool Draw(RoomRenderer& renderer, const LobbyView& room) const override;
@@ -50,7 +50,6 @@ public:
     bool CanReturnToLobby() const override { return state_.winner != lobby::HalliGalliNoSeat; }
     bool ApplyHalliGalliState(const lobby::S2C_HalliGalliState& state) override;
     bool ApplyHalliGalliRejection(const lobby::S2C_HalliGalliRejected& rejection) override;
-    void ApplyTableLook(const lobby::S2C_PlayerLook& look) override { focus_.Apply(look); }
     std::optional<lobby::Request> Pointer(ScenePointer action, POINT point, const RoomRenderer& renderer) override;
     std::optional<lobby::Request> KeyDown(WPARAM key) override;
     void OnRejection() override { pending_.reset(); hover_.reset(); }
@@ -59,7 +58,6 @@ private:
     bool CanAct() const;
     bool CanRing() const { return state_.bellOpen && CanAct(); }
     lobby::Request BeginAction(lobby::HalliGalliAction action);
-    std::array<RoomObject, 3> TurnMarker() const;
     std::optional<lobby::HalliGalliAction> ActionAt(POINT point, const RoomRenderer& renderer) const;
     void RefreshTable(lobby::HalliGalliCard previousFace);
     std::size_t DrawCollection(std::span<RoomObject> cards) const;
@@ -70,7 +68,6 @@ private:
         float time;
     };
 
-    TableFocus focus_;
     std::array<lobby::Player, lobby::MaxRoomSeats> seats_;
     std::size_t capacity_;
     lobby::S2C_HalliGalliState state_;
@@ -81,7 +78,6 @@ private:
     std::optional<RoomObject> animatedCard_;
     std::optional<Collection> collection_;
     float animationTime_ = 0;
-    float turnMarkerTime_ = 0;
 };
 
 #endif

@@ -22,18 +22,15 @@ private:
 };
 }
 
-class ChessScene final : public Scene {
+class ChessScene final : public TableGameScene {
 public:
     ChessScene(const lobby::S2C_RoomState& room, const RoomCamera& entry);
     ~ChessScene() override;
 
-    void Update(float seconds) override;
-    bool Animating() const override { return focus_.Animating(); }
     bool Draw(RoomRenderer& renderer, const LobbyView& room) const override;
     void DrawPanel(HDC dc, RECT area, const LobbyView& room, const std::wstring& status) const override;
     bool CanReturnToLobby() const override;
     bool ApplyChessState(const lobby::S2C_ChessState& state) override;
-    void ApplyTableLook(const lobby::S2C_PlayerLook& look) override { focus_.Apply(look); }
     void ApplyDefeat(lobby::PlayerId player) override { focus_.LookAtDefeated(player); }
     std::optional<lobby::Request> Pointer(ScenePointer action, POINT point, const RoomRenderer& renderer) override;
     bool NeedsPromotion() const override;
@@ -47,7 +44,6 @@ private:
     void MakePieces();
     void RefreshMarkers();
 
-    TableFocus focus_;
     bool white_;
     bool spectator_;
     std::unique_ptr<Position> position_;

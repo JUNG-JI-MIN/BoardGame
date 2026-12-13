@@ -13,7 +13,9 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <deque>
 #include <exception>
+#include <format>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -26,6 +28,7 @@ enum ControlId : int {
     PromoteQueen, PromoteRook, PromoteBishop, PromoteKnight
 };
 constexpr UINT_PTR CloseTimer = 1;
+constexpr std::size_t ChatHistoryLimit = 120;
 constexpr UINT ViewportInput = WM_APP + 2;
 constexpr UINT ViewportPaint = WM_APP + 3;
 constexpr wchar_t ViewportClass[] = L"BoardGameRoomViewport";
@@ -208,8 +211,7 @@ private:
             return 0;
         case WM_SETFOCUS: {
             const auto* state = room_.Room();
-            const bool halliGalli = state && state->playing && state->game == lobby::Game::HalliGalli;
-            const HWND target = halliGalli ? viewport_ : Control(state ? ChatInput : CreateRoom);
+            const HWND target = state && state->playing ? viewport_ : Control(state ? ChatInput : CreateRoom);
             if (target && !busy_) SetFocus(target);
             return 0;
         }
@@ -290,7 +292,7 @@ private:
 
     void DrawButton(const DRAWITEMSTRUCT& item) const
     {
-        const bool menu = item.CtlID >= CreateRoom && item.CtlID <= Exit;
+        const bool menu = !room_.Room() && item.CtlID >= CreateRoom && item.CtlID <= Exit;
         const bool primary = item.CtlID == SendChat || item.CtlID == StartGame;
         const bool disabled = (item.itemState & ODS_DISABLED) != 0;
         const bool pressed = (item.itemState & ODS_SELECTED) != 0;
@@ -415,7 +417,8 @@ private:
             move(ChatHistory, left, 269, width, area.bottom - 413);
             move(ChatInput, left, area.bottom - 132, width - 79, 31);
             move(SendChat, right - 69, area.bottom - 132, 69, 31);
-            move(LeaveRoom, left, area.bottom - 85, width, 29);
+            move(Settings, left, area.bottom - 85, half, 29);
+            move(LeaveRoom, left + half + 12, area.bottom - 85, width - half - 12, 29);
         }
         if (renderer_ && split > 0 && area.bottom > 0) {
             try {
@@ -431,8 +434,8 @@ private:
         const bool inRoom = room_.Room() != nullptr;
         for (int index = CreateRoom; index <= LeaveRoom; ++index) {
             const auto control = Control(static_cast<ControlId>(index));
-            const bool menu = index <= Exit;
-            ShowWindow(control, (menu ? !inRoom : inRoom) ? SW_SHOW : SW_HIDE);
+            const bool visible = index == Settings || (index <= Exit ? !inRoom : inRoom);
+            ShowWindow(control, visible ? SW_SHOW : SW_HIDE);
             EnableWindow(control, index == Exit || !busy_);
         }
         ShowWindow(menuStatus_, !inRoom && !status_.empty() ? SW_SHOWNA : SW_HIDE);
@@ -461,6 +464,44 @@ private:
         InvalidateRect(window_, nullptr, FALSE);
     }
 
+    struct ChatEntry {
+        SYSTEMTIME received{};
+        std::wstring text;
+    };
+
+    void AppendChatLine(const ChatEntry& entry)
+    {
+        const auto history = Control(ChatHistory);
+        const auto line = options_.ShowChatTimestamps()
+            ? std::format(L"[{:02}:{:02}] {}", entry.received.wMinute, entry.received.wSecond, entry.text)
+            : entry.text;
+        const auto row = SendMessageW(history, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(line.c_str()));
+        if (row < 0) return;
+        if (const HDC dc = GetDC(history)) {
+            const auto font = reinterpret_cast<HFONT>(SendMessageW(history, WM_GETFONT, 0, 0));
+            const auto previous = SelectObject(dc, font);
+            SIZE size{};
+            GetTextExtentPoint32W(dc, line.c_str(), static_cast<int>(line.size()), &size);
+            SelectObject(dc, previous);
+            ReleaseDC(history, dc);
+            if (size.cx + 12 > SendMessageW(history, LB_GETHORIZONTALEXTENT, 0, 0)) {
+                SendMessageW(history, LB_SETHORIZONTALEXTENT, size.cx + 12, 0);
+            }
+        }
+        SendMessageW(history, LB_SETTOPINDEX, static_cast<WPARAM>(row), 0);
+    }
+
+    void RefreshChatHistory()
+    {
+        const auto history = Control(ChatHistory);
+        SendMessageW(history, WM_SETREDRAW, FALSE, 0);
+        SendMessageW(history, LB_RESETCONTENT, 0, 0);
+        SendMessageW(history, LB_SETHORIZONTALEXTENT, 0, 0);
+        for (const auto& entry : chatHistory_) AppendChatLine(entry);
+        SendMessageW(history, WM_SETREDRAW, TRUE, 0);
+        InvalidateRect(history, nullptr, TRUE);
+    }
+
     void ResetRoom(std::wstring status)
     {
         network_.Close();
@@ -474,8 +515,8 @@ private:
         busy_ = false;
         pendingSettings_.reset();
         pendingScene_ = false;
-        SendMessageW(Control(ChatHistory), LB_RESETCONTENT, 0, 0);
-        SendMessageW(Control(ChatHistory), LB_SETHORIZONTALEXTENT, 0, 0);
+        chatHistory_.clear();
+        RefreshChatHistory();
         SetWindowTextW(Control(ChatInput), L"");
         UpdateControls();
         LayoutControls();
@@ -549,7 +590,14 @@ private:
                 }
             }
             break;
-        case Settings: if (!busy_) options_.ShowSettings(window_); break;
+        case Settings:
+            if (!busy_) {
+                const bool showTime = options_.ShowChatTimestamps();
+                options_.ShowSettings(window_);
+                if (room_.Room() && options_.ShowChatTimestamps() != showTime) RefreshChatHistory();
+                if (room_.Room() && room_.Room()->playing) SetFocus(viewport_);
+            }
+            break;
         case Exit: DestroyWindow(window_); break;
         case SendChat: SendMessageToRoom(); break;
         case LeaveRoom: if (!busy_) RequestLeave(); break;
@@ -603,7 +651,7 @@ private:
         case WM_MOUSEMOVE: action = ScenePointer::Move; break;
         case WM_MOUSELEAVE: action = ScenePointer::Leave; break;
         case WM_LBUTTONDOWN:
-            if (state->game == lobby::Game::HalliGalli) SetFocus(viewport_);
+            SetFocus(viewport_);
             action = ScenePointer::Click;
             break;
         default: return;
@@ -769,7 +817,7 @@ private:
             }
             scene_ = std::move(next);
             pendingScene_ = false;
-            if (game == lobby::Game::HalliGalli && GetActiveWindow() == window_) SetFocus(viewport_);
+            if (GetActiveWindow() == window_) SetFocus(viewport_);
         }
         UpdateControls();
         InvalidateRect(window_, nullptr, FALSE);
@@ -805,26 +853,14 @@ private:
     bool Apply(const lobby::S2C_Chat& chat)
     {
         if (room_.Room()) {
-            const auto line = ToWide(chat.name) + L": " + ToWide(chat.text);
-            const auto history = Control(ChatHistory);
-            if (SendMessageW(history, LB_GETCOUNT, 0, 0) >= 120) {
-                SendMessageW(history, LB_DELETESTRING, 0, 0);
+            if (chatHistory_.size() == ChatHistoryLimit) {
+                chatHistory_.pop_front();
+                SendMessageW(Control(ChatHistory), LB_DELETESTRING, 0, 0);
             }
-            const auto row = SendMessageW(history, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(line.c_str()));
-            if (row >= 0) {
-                if (const HDC dc = GetDC(history)) {
-                    const auto font = reinterpret_cast<HFONT>(SendMessageW(history, WM_GETFONT, 0, 0));
-                    const auto previous = SelectObject(dc, font);
-                    SIZE size{};
-                    GetTextExtentPoint32W(dc, line.c_str(), static_cast<int>(line.size()), &size);
-                    SelectObject(dc, previous);
-                    ReleaseDC(history, dc);
-                    if (size.cx + 12 > SendMessageW(history, LB_GETHORIZONTALEXTENT, 0, 0)) {
-                        SendMessageW(history, LB_SETHORIZONTALEXTENT, size.cx + 12, 0);
-                    }
-                }
-                SendMessageW(history, LB_SETTOPINDEX, static_cast<WPARAM>(row), 0);
-            }
+            auto& entry = chatHistory_.emplace_back();
+            GetLocalTime(&entry.received);
+            entry.text = ToWide(chat.name) + L": " + ToWide(chat.text);
+            AppendChatLine(entry);
             room_.AddChat(chat);
             InvalidateRect(window_, nullptr, FALSE);
         }
@@ -859,6 +895,7 @@ private:
     std::array<HWND, PromoteKnight - CreateRoom + 1> controls_{};
     HBRUSH fieldBrush_ = nullptr;
     LobbyView room_;
+    std::deque<ChatEntry> chatHistory_;
     ClientOptions options_;
     JoinTarget lastJoin_;
     std::unique_ptr<Scene> scene_ = std::make_unique<MainMenuScene>();

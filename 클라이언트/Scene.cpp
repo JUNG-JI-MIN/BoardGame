@@ -56,6 +56,13 @@ std::size_t TableFocus::Index(lobby::PlayerId id) const
     return static_cast<std::size_t>(std::find(players_.begin(), players_.end(), id) - players_.begin());
 }
 
+std::optional<std::size_t> TableFocus::SeatOf(lobby::PlayerId player) const
+{
+    if (player == 0) return std::nullopt;
+    const auto seat = Index(player);
+    return seat < players_.size() ? std::optional{seat} : std::nullopt;
+}
+
 RoomCamera TableFocus::Destination(lobby::PlayerId target) const
 {
     if (target == 0) {
@@ -164,6 +171,79 @@ void TableFocus::Update(float seconds)
         poses_[index].pitch = approach(poses_[index].pitch, targetPoses_[index].pitch);
         poses_[index].yaw = approach(poses_[index].yaw, targetPoses_[index].yaw);
     }
+}
+
+TableGameScene::TableGameScene(const lobby::S2C_RoomState& room, const RoomCamera& entry, float tableHeight,
+                               float tableClearance, bool startAtTable)
+    : focus_(std::span(room.seats).first(room.capacity), room.self, entry, tableHeight, tableClearance, startAtTable)
+{
+}
+
+void TableGameScene::Update(float seconds)
+{
+    focus_.Update(seconds);
+    turnElapsed_ = std::min(turnElapsed_ + seconds, TurnSlideTime);
+}
+
+std::optional<lobby::Request> TableGameScene::KeyDown(WPARAM key)
+{
+    if (key == VK_OEM_3) return focus_.LookAtTable();
+    if (key >= '1' && key <= '6') return focus_.LookAtPlayer(key - '1');
+    if (key >= VK_NUMPAD1 && key <= VK_NUMPAD6) return focus_.LookAtPlayer(key - VK_NUMPAD1);
+    return std::nullopt;
+}
+
+void TableGameScene::SetTurnPlayer(lobby::PlayerId player)
+{
+    SetTurnSeat(focus_.SeatOf(player));
+}
+
+void TableGameScene::SetTurnSeat(std::optional<std::size_t> seat)
+{
+    if (seat == turnSeat_) return;
+    const auto current = TurnFacing();
+    turnSeat_ = seat;
+    if (!seat) {
+        turnElapsed_ = TurnSlideTime;
+        return;
+    }
+
+    const float facing = RoomSeatFacing(*seat, focus_.SeatCount());
+    turnFrom_ = current ? std::remainder(*current, XM_2PI) : facing;
+    turnTo_ = turnFrom_ + std::remainder(facing - turnFrom_, XM_2PI);
+    turnElapsed_ = current ? 0.0f : TurnSlideTime;
+}
+
+std::optional<float> TableGameScene::TurnFacing() const
+{
+    if (!turnSeat_) return std::nullopt;
+    const float t = turnElapsed_ / TurnSlideTime;
+    return std::lerp(turnFrom_, turnTo_, t * t * (3.0f - 2.0f * t));
+}
+
+std::size_t TableGameScene::BuildTurnArrow(float radius, float height, std::span<RoomObject, 3> arrow) const
+{
+    const auto facing = TurnFacing();
+    if (!facing) return 0;
+
+    const float x = -radius * std::sin(*facing);
+    const float z = -radius * std::cos(*facing);
+    const auto& eye = focus_.Camera().eye;
+    const float yaw = std::atan2(eye.x - x, eye.z - z);
+    const float t = turnElapsed_ / TurnSlideTime;
+    const float lift = 0.24f * t * (1 - t);
+    const auto anchor = XMMatrixRotationY(yaw) * XMMatrixTranslation(x, height + lift, z);
+    const auto color = *turnSeat_ == static_cast<std::size_t>(focus_.Seat())
+        ? XMFLOAT4{1.0f, 0.76f, 0.33f, 1} : XMFLOAT4{0.31f, 0.84f, 0.76f, 1};
+    const auto bar = [&](float offset, float y, float length, float rotation) {
+        return MakeRoomObject(RoomShape::Box, RoomMaterial::Plaster,
+            XMMatrixScaling(0.030f, length, 0.025f) * XMMatrixRotationZ(rotation) *
+            XMMatrixTranslation(offset, y, 0) * anchor, color, 0.9f);
+    };
+    arrow[0] = bar(0, 0.111f, 0.150f, 0);
+    arrow[1] = bar(-0.041f, 0.044f, 0.126f, XM_PIDIV4);
+    arrow[2] = bar(0.041f, 0.044f, 0.126f, -XM_PIDIV4);
+    return arrow.size();
 }
 
 bool Scene::DrawWorld(RoomRenderer& renderer, const LobbyView& room, const RoomCamera& camera,

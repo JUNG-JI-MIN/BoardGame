@@ -161,7 +161,7 @@ const std::vector<RoomObject>& ChessStartingPieces()
 }
 
 ChessScene::ChessScene(const lobby::S2C_RoomState& room, const RoomCamera& entry)
-    : focus_(std::span(room.seats).first(room.capacity), room.self, entry, Surface, 1.49f),
+    : TableGameScene(room, entry, Surface, 1.49f),
       white_(room.self == room.host), spectator_(room.self != room.host && room.self != room.seats[1].id),
       position_(std::make_unique<Position>())
 {
@@ -169,8 +169,6 @@ ChessScene::ChessScene(const lobby::S2C_RoomState& room, const RoomCamera& entry
 }
 
 ChessScene::~ChessScene() = default;
-
-void ChessScene::Update(float seconds) { focus_.Update(seconds); }
 
 bool ChessScene::CanReturnToLobby() const { return position_->wire.result != ChessResult::Playing; }
 bool ChessScene::NeedsPromotion() const { return !position_->promotions.empty(); }
@@ -189,6 +187,8 @@ bool ChessScene::ApplyChessState(const lobby::S2C_ChessState& state)
     }
     position_->board = std::move(board);
     position_->wire = state;
+    SetTurnSeat(state.result == ChessResult::Playing
+        ? std::optional<std::size_t>{WhiteToMove(position_->board) ? 0u : 1u} : std::nullopt);
     position_->selected.reset();
     position_->moves.clear();
     OnRejection();
@@ -331,7 +331,9 @@ void ChessScene::RefreshMarkers()
 
 bool ChessScene::Draw(RoomRenderer& renderer, const LobbyView& room) const
 {
-    return DrawWorld(renderer, room, focus_.Camera(), lobby::Game::Chess, false, {pieces_, markers_},
+    std::array<RoomObject, 3> arrow;
+    const auto turn = std::span(arrow).first(BuildTurnArrow(1.06f, Surface + 0.018f, arrow));
+    return DrawWorld(renderer, room, focus_.Camera(), lobby::Game::Chess, false, {pieces_, markers_, turn},
                      focus_.FirstPerson() ? focus_.Seat() : -1, focus_.HeadPoses(), focus_.LookingAtTable());
 }
 

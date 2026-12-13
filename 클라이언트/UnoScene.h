@@ -35,7 +35,7 @@ private:
 #ifndef UNO_MATCH_ONLY
 #include "Scene.h"
 
-class UnoScene final : public Scene {
+class UnoScene final : public TableGameScene {
 public:
     UnoScene(const lobby::S2C_RoomState& room, const RoomCamera& entry);
 
@@ -46,7 +46,6 @@ public:
     bool CanReturnToLobby() const override { return state_ && state_->turn == 0; }
     bool ApplyUnoState(const lobby::S2C_UnoState& state) override;
     void ApplyUnoHand(const lobby::S2C_UnoHand& hand) override;
-    void ApplyTableLook(const lobby::S2C_PlayerLook& look) override { focus_.Apply(look); }
     std::optional<lobby::Request> Pointer(ScenePointer action, POINT point, const RoomRenderer& renderer) override;
     void OnRejection() override;
 
@@ -76,14 +75,13 @@ private:
     bool MyTurn() const;
     bool CanDrawOrPass() const;
     bool PlayInFlight() const;
-    void RefreshTurnArrow(lobby::PlayerId turn);
+    std::size_t BuildTurnIndicators(std::span<RoomObject, 3> arrow) const;
     void UpdateTurnGlow();
     void UpdateCardMotion(float seconds);
     void MakeMovingCards(std::vector<RoomObject>& cards) const;
     void RefreshTable();
     std::optional<lobby::Request> Click(const Hit& hit);
 
-    TableFocus focus_;
     lobby::PlayerId self_;
     std::array<lobby::Player, lobby::MaxRoomSeats> seats_;
     std::size_t capacity_;
@@ -97,7 +95,6 @@ private:
     std::optional<PlayedCard> playedCard_;
     std::optional<DrawnCards> drawnCards_;
     float turnGlowRemaining_ = 0.0f;
-    std::vector<RoomObject> turnArrow_;
     std::array<RoomObject, 2> handLights_;
     std::vector<RoomObject> objects_;
     std::vector<Hit> hits_;

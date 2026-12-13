@@ -255,7 +255,7 @@ const std::vector<RoomObject>& OmokBoardPreview()
 }
 
 OmokScene::OmokScene(const lobby::S2C_RoomState& room, const RoomCamera& entryCamera)
-    : focus_(std::span(room.seats).first(room.capacity), room.self, entryCamera, Surface),
+    : TableGameScene(room, entryCamera, Surface),
       color_(room.self == room.host ? Stone::Black : Stone::White),
       spectator_(room.self != room.host && room.self != room.seats[1].id)
 {
@@ -270,7 +270,7 @@ void OmokScene::Update(float seconds)
             RefreshStones();
         }
     }
-    focus_.Update(seconds);
+    TableGameScene::Update(seconds);
 }
 
 XMFLOAT3 OmokScene::HeldStone() const
@@ -353,6 +353,8 @@ bool OmokScene::ApplyOmokState(const lobby::S2C_OmokState& state)
     }
     const bool boardChanged = state.board != state_.board;
     state_ = state;
+    SetTurnSeat(state.turn == Stone::Empty
+        ? std::nullopt : std::optional<std::size_t>{state.turn == Stone::Black ? 0u : 1u});
     if (boardChanged || animatedCell_ >= 0) {
         RefreshStones();
     }
@@ -397,7 +399,9 @@ bool OmokScene::Draw(RoomRenderer& renderer, const LobbyView& room) const
         handObject.toon = true;
         moving[count++] = handObject;
     }
-    return DrawWorld(renderer, room, camera, lobby::Game::Omok, false, {stones_, std::span{moving}.first(count)},
+    std::array<RoomObject, 3> arrow;
+    const auto turn = std::span(arrow).first(BuildTurnArrow(1.06f, Surface + 0.018f, arrow));
+    return DrawWorld(renderer, room, camera, lobby::Game::Omok, false, {stones_, std::span{moving}.first(count), turn},
                      focus_.FirstPerson() ? focus_.Seat() : -1, focus_.HeadPoses(), focus_.LookingAtTable());
 }
 

@@ -21,6 +21,11 @@ struct SavedOptions {
     wchar_t nickname[lobby::MaxNameBytes + 1];
 };
 
+struct SavedOptionsWithChatTime {
+    SavedOptions player;
+    DWORD showChatTimestamps;
+};
+
 bool ValidNickname(std::string_view name)
 {
     return !name.empty() && name.size() <= lobby::MaxNameBytes &&
@@ -121,14 +126,17 @@ struct ClientOptions::Audio {
 
 ClientOptions::ClientOptions() : audio_(std::make_unique<Audio>()), nickname_(ToUtf8(L"플레이어"))
 {
-    SavedOptions saved{};
+    SavedOptionsWithChatTime saved{};
     DWORD size = sizeof(saved);
     if (RegGetValueW(HKEY_CURRENT_USER, SettingsKey, SettingsValue, RRF_RT_REG_BINARY, nullptr, &saved, &size) ==
-        ERROR_SUCCESS && size == sizeof(saved)) {
-        saved.nickname[lobby::MaxNameBytes] = L'\0';
-        auto name = ToUtf8(saved.nickname);
+        ERROR_SUCCESS && (size == sizeof(saved) || size == sizeof(saved.player))) {
+        saved.player.nickname[lobby::MaxNameBytes] = L'\0';
+        auto name = ToUtf8(saved.player.nickname);
         if (ValidNickname(name)) nickname_ = std::move(name);
-        if (saved.volume <= 100) volume_ = static_cast<int>(saved.volume);
+        if (saved.player.volume <= 100) volume_ = static_cast<int>(saved.player.volume);
+        if (size == sizeof(saved) && saved.showChatTimestamps <= 1) {
+            showChatTimestamps_ = saved.showChatTimestamps != 0;
+        }
     }
     SetVolume(volume_);
     INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_BAR_CLASSES};
@@ -183,6 +191,7 @@ INT_PTR CALLBACK ClientOptions::SettingsProc(HWND dialog, UINT message, WPARAM w
         SendDlgItemMessageW(dialog, IDC_VOLUME, TBM_SETRANGE, TRUE, MAKELPARAM(0, 100));
         SendDlgItemMessageW(dialog, IDC_VOLUME, TBM_SETPOS, TRUE, options.volume_);
         SetDlgItemInt(dialog, IDC_VOLUME_VALUE, static_cast<UINT>(options.volume_), FALSE);
+        CheckDlgButton(dialog, IDC_CHAT_TIMESTAMPS, options.showChatTimestamps_ ? BST_CHECKED : BST_UNCHECKED);
         return TRUE;
     }
     if (message != WM_HSCROLL && message != WM_COMMAND) {
@@ -210,9 +219,10 @@ INT_PTR CALLBACK ClientOptions::SettingsProc(HWND dialog, UINT message, WPARAM w
         SetFocus(GetDlgItem(dialog, IDC_NICKNAME));
         return TRUE;
     }
-    SavedOptions saved{};
-    saved.volume = static_cast<DWORD>(SendDlgItemMessageW(dialog, IDC_VOLUME, TBM_GETPOS, 0, 0));
-    std::copy(nickname.begin(), nickname.end(), saved.nickname);
+    SavedOptionsWithChatTime saved{};
+    saved.player.volume = static_cast<DWORD>(SendDlgItemMessageW(dialog, IDC_VOLUME, TBM_GETPOS, 0, 0));
+    std::copy(nickname.begin(), nickname.end(), saved.player.nickname);
+    saved.showChatTimestamps = IsDlgButtonChecked(dialog, IDC_CHAT_TIMESTAMPS) == BST_CHECKED;
     HKEY key = nullptr;
     auto result = RegCreateKeyExW(HKEY_CURRENT_USER, SettingsKey, 0, nullptr, 0, KEY_SET_VALUE, nullptr, &key, nullptr);
     if (result == ERROR_SUCCESS) {
@@ -224,7 +234,8 @@ INT_PTR CALLBACK ClientOptions::SettingsProc(HWND dialog, UINT message, WPARAM w
         return TRUE;
     }
     options.nickname_ = std::move(utf8);
-    options.volume_ = static_cast<int>(saved.volume);
+    options.volume_ = static_cast<int>(saved.player.volume);
+    options.showChatTimestamps_ = saved.showChatTimestamps != 0;
     options.SetVolume(options.volume_);
     EndDialog(dialog, IDOK);
     return TRUE;
