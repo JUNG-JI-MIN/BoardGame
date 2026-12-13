@@ -5,7 +5,7 @@
 
 class LobbyView;
 
-enum class ScenePointer { Move, Leave, Click };
+enum class ScenePointer { Move, Leave, Click, Release, Cancel };
 
 class TableFocus final {
 public:
@@ -57,6 +57,9 @@ public:
     virtual void Update(float) {}
     virtual bool Animating() const { return false; }
     virtual bool TracksPointer() const { return false; }
+    virtual bool CapturesPointer() const { return false; }
+    virtual std::optional<bool> FieldOverview() const { return std::nullopt; }
+    virtual void ToggleFieldOverview() {}
     virtual void ApplyRoomState(const lobby::S2C_RoomState&) {}
     virtual bool Draw(RoomRenderer& renderer, const LobbyView& room) const = 0;
     virtual void DrawPanel(HDC dc, RECT area, const LobbyView& room, const std::wstring& status) const = 0;

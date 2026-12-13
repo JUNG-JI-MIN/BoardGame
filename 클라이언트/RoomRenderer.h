@@ -6,6 +6,7 @@
 #include "LobbyPackets.h"
 
 #include <Windows.h>
+#include <functional>
 #include <initializer_list>
 #include <memory>
 #include <optional>
@@ -14,6 +15,9 @@
 #include <string_view>
 
 class LobbyView;
+struct ID2D1RenderTarget;
+struct IDWriteFactory;
+using RoomCanvas = std::function<void(ID2D1RenderTarget&, IDWriteFactory&)>;
 
 using RoomDrawLists = std::initializer_list<std::span<const RoomObject>>;
 
@@ -62,6 +66,7 @@ public:
     void Draw(const RoomObject& object);
     bool EndFrame(const LobbyView& lobby, int hiddenSeat, bool showPlayerLinks,
                   std::span<const RoomWorldLabel> labels = {}, std::optional<RoomKeyHint> keyHint = {});
+    bool DrawCanvas(const RoomCanvas& draw);
     RoomCamera Camera() const;
     std::optional<DirectX::XMFLOAT3> PointOnPlane(POINT point, float height) const;
     std::optional<std::size_t> PlayerAt(POINT point) const;

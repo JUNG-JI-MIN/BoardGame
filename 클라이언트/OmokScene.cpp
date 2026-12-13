@@ -308,6 +308,8 @@ std::optional<POINT> OmokScene::Intersection(const RoomRenderer& renderer) const
 std::optional<lobby::Request> OmokScene::Pointer(ScenePointer action, POINT point, const RoomRenderer& renderer)
 {
     switch (action) {
+    case ScenePointer::Release:
+    case ScenePointer::Cancel: break;
     case ScenePointer::Leave: pointer_.reset(); break;
     case ScenePointer::Move: pointer_ = point; break;
     case ScenePointer::Click: {

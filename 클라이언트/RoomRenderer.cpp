@@ -81,6 +81,7 @@ public:
     void Draw(const RoomObject& object);
     bool EndFrame(const LobbyView& lobby, int hiddenSeat, bool showPlayerLinks,
                   std::span<const RoomWorldLabel> labels, std::optional<RoomKeyHint> keyHint);
+    bool DrawCanvas(const RoomCanvas& draw);
     RoomCamera Camera() const { return camera_; }
     std::optional<XMFLOAT3> PointOnPlane(POINT point, float height) const;
     std::optional<std::size_t> PlayerAt(POINT point) const;
@@ -812,6 +813,23 @@ bool RoomRenderer::Resources::EndFrame(const LobbyView& lobby, int hiddenSeat, b
     return result != DXGI_STATUS_OCCLUDED;
 }
 
+bool RoomRenderer::Resources::DrawCanvas(const RoomCanvas& draw)
+{
+    hasFrame_ = false;
+    context_->OMSetRenderTargets(0, nullptr, nullptr);
+    textTarget_->BeginDraw();
+    draw(*textTarget_.Get(), *writeFactory_.Get());
+    const HRESULT composite = textTarget_->EndDraw();
+    if (composite == D2DERR_RECREATE_TARGET) {
+        CreateTextTarget();
+        return false;
+    }
+    Check(composite, "Draw room canvas");
+    const auto result = swapChain_->Present(1, 0);
+    Check(result, "Present room canvas");
+    return result != DXGI_STATUS_OCCLUDED;
+}
+
 std::optional<ViewportRay> RoomRenderer::Resources::Ray(POINT point) const
 {
     if (!hasFrame_ || point.x < 0 || point.y < 0 || point.x >= static_cast<LONG>(width_) ||
@@ -916,6 +934,8 @@ bool RoomRenderer::EndFrame(const LobbyView& lobby, int hiddenSeat, bool showPla
 {
     return resources_->EndFrame(lobby, hiddenSeat, showPlayerLinks, labels, keyHint);
 }
+
+bool RoomRenderer::DrawCanvas(const RoomCanvas& draw) { return resources_->DrawCanvas(draw); }
 
 RoomCamera RoomRenderer::Camera() const { return resources_->Camera(); }
 std::optional<XMFLOAT3> RoomRenderer::PointOnPlane(POINT point, float height) const { return resources_->PointOnPlane(point, height); }

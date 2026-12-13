@@ -205,6 +205,8 @@ std::optional<lobby::Error> rummikub::Match::Submit(lobby::PlayerId id, const lo
 #include "RoomResources.h"
 
 #include <cmath>
+#include <d2d1.h>
+#include <dwrite.h>
 
 using namespace DirectX;
 
@@ -213,12 +215,15 @@ constexpr float Top = 1.03f;
 constexpr float TileFace = Top + 0.034f;
 constexpr std::size_t Columns = lobby::RummikubMeldLimit + 1;
 constexpr std::size_t TableRows = 7;
-constexpr std::size_t RackRows = 2;
-constexpr std::size_t RackSlots = RackRows * Columns;
 constexpr float PitchX = 0.115f;
 constexpr float PitchZ = 0.158f;
 constexpr float TableZ = 0.66f;
-constexpr float RackZ = -0.68f;
+constexpr float RackFront = -1.02f;
+constexpr float RackWidth = 1.66f;
+constexpr float RackDepth = 0.48f;
+constexpr float TableHitRadius = 1.34f;
+constexpr float DragLift = 0.054f;
+constexpr float DragPageDelay = 0.55f;
 constexpr float TurnFlashSeconds = 1.10f;
 constexpr XMFLOAT4 Ivory{1.18f, 1.06f, 0.85f, 1};
 constexpr XMFLOAT4 Selection{1.55f, 1.10f, 0.40f, 1};
@@ -235,13 +240,24 @@ constexpr int Right = 12;
 constexpr int Plus = 13;
 constexpr int Tick = 14;
 constexpr int Cross = 15;
-enum Control : std::size_t { PreviousTable, NextTable, DrawTile, SubmitTiles, CancelEdit, PreviousRack, NextRack };
-struct Button { float x, z; int glyph; };
+enum Control : std::size_t {
+    PreviousTable, NextTable, DrawTile, SubmitTiles, CancelEdit, NumberSort, ColorSort
+};
+struct Button { float x, z; int glyph = -1; };
 constexpr std::array Buttons{
     Button{-0.69f, -0.46f, Left}, Button{-0.49f, -0.46f, Right},
     Button{-0.16f, -0.46f, Plus}, Button{0.11f, -0.46f, Tick}, Button{0.38f, -0.46f, Cross},
-    Button{-0.17f, -1.02f, Left}, Button{0.17f, -1.02f, Right}
+    Button{-0.33f, -1.10f}, Button{0.33f, -1.10f}
 };
+
+std::optional<std::size_t> ButtonAt(const XMFLOAT3& local)
+{
+    for (std::size_t index = 0; index < Buttons.size(); ++index) {
+        const auto& button = Buttons[index];
+        if (std::abs(local.x - button.x) <= 0.083f && std::abs(local.z - button.z) <= 0.059f) return index;
+    }
+    return std::nullopt;
+}
 
 float ColumnX(std::size_t column)
 {
@@ -251,6 +267,26 @@ float ColumnX(std::size_t column)
 float RowZ(std::size_t row, float start)
 {
     return start - static_cast<float>(row) * PitchZ;
+}
+
+struct RackGrid {
+    std::size_t columns, rows;
+    float stepX, stepZ;
+
+    float Depth() const { return stepZ * static_cast<float>(rows); }
+    float LeftEdge() const { return -stepX * static_cast<float>(columns) / 2; }
+    float X(std::size_t slot) const { return LeftEdge() + (static_cast<float>(slot % columns) + 0.5f) * stepX; }
+    float Z(std::size_t slot) const { return RackFront + Depth() - (static_cast<float>(slot / columns) + 0.5f) * stepZ; }
+    XMFLOAT2 Scale() const { return {stepX / PitchX, stepZ / PitchZ}; }
+};
+
+RackGrid RackLayout(std::size_t tiles)
+{
+    // Fit the full set even when public tiles are temporarily staged on the rack.
+    const std::size_t rows = tiles <= 28 ? 2 : tiles <= 45 ? 3 : tiles <= 72 ? 4 : 5;
+    const auto columns = std::max(Columns, (tiles + rows - 1) / rows);
+    return {columns, rows, std::min(PitchX, RackWidth / static_cast<float>(columns)),
+            std::min(PitchZ, RackDepth / static_cast<float>(rows))};
 }
 
 RoomObject Part(RoomShape shape, RoomMaterial material, XMFLOAT3 center, XMFLOAT3 size,
@@ -268,25 +304,186 @@ RoomObject Glyph(int glyph, float x, float y, float z, float width, float depth,
 }
 
 void AddTile(std::vector<RoomObject>& objects, RummikubTile tile, float x, float z, float facing,
-             bool selected, bool staged)
+             bool held, bool staged, XMFLOAT2 scale = {1, 1}, float lift = 0)
 {
-    const auto face = selected ? Selection : staged ? XMFLOAT4{0.71f, 0.91f, 0.79f, 1} : Ivory;
-    objects.push_back(Part(RoomShape::Box, RoomMaterial::Plaster, {x, TileFace - 0.015f, z},
-                           {0.103f, 0.030f, 0.136f}, face, facing, 0.12f));
-    const float y = TileFace + 0.0007f;
+    const auto face = held ? Selection : staged ? XMFLOAT4{0.71f, 0.91f, 0.79f, 1} : Ivory;
+    objects.push_back(Part(RoomShape::Box, RoomMaterial::Plaster, {x, TileFace + lift - 0.015f, z},
+                           {0.103f * scale.x, 0.030f, 0.136f * scale.y}, face, facing, 0.12f));
+    const float y = TileFace + lift + 0.0007f;
     const int number = Value(tile);
     const auto ink = Inks[Joker(tile) ? Colors : Color(tile)];
     if (Joker(tile) || number < 10) {
-        objects.push_back(Glyph(Joker(tile) ? Star : number, x, y, z, 0.069f, 0.086f, ink, facing));
+        objects.push_back(Glyph(Joker(tile) ? Star : number, x, y, z,
+                                0.069f * scale.x, 0.093f * scale.y, ink, facing));
     } else {
-        objects.push_back(Glyph(1, x - 0.020f, y, z, 0.036f, 0.078f, ink, facing));
-        objects.push_back(Glyph(number % 10, x + 0.020f, y, z, 0.036f, 0.078f, ink, facing));
+        objects.push_back(Glyph(1, x - 0.021f * scale.x, y, z,
+                                0.039f * scale.x, 0.089f * scale.y, ink, facing));
+        objects.push_back(Glyph(number % 10, x + 0.021f * scale.x, y, z,
+                                0.039f * scale.x, 0.089f * scale.y, ink, facing));
     }
 }
 
 std::size_t Pages(std::size_t items, std::size_t perPage)
 {
     return std::max<std::size_t>(1, (items + perPage - 1) / perPage);
+}
+
+constexpr float OverviewTileHeight = 1.24f;
+constexpr float OverviewTileStep = 1.08f;
+constexpr float OverviewGroupPadding = 0.18f;
+constexpr float OverviewGroupGap = 0.30f;
+constexpr float OverviewGroupHeight = OverviewTileHeight + 2 * OverviewGroupPadding;
+constexpr float OverviewRackHeader = 46.0f;
+constexpr float OverviewPanelGap = 12.0f;
+
+struct OverviewGroup {
+    std::size_t row;
+    float x, y, width;
+};
+
+struct OverviewLayout {
+    float tileSize = 1;
+    float rackHeight = 0;
+    std::size_t rackColumns = 1;
+    std::vector<OverviewGroup> groups;
+};
+
+OverviewLayout PackOverview(const lobby::RummikubLayout& table, std::size_t rackSize, bool hasRack,
+                            float width, float height)
+{
+    OverviewLayout layout;
+    layout.groups.reserve(table.size());
+    for (int pixels = 48; pixels >= 1; --pixels) {
+        layout.tileSize = static_cast<float>(pixels);
+        const float lineWidth = width / layout.tileSize;
+        float x = 0;
+        float y = 0;
+        bool widestFits = true;
+        layout.groups.clear();
+        for (std::size_t row = 0; row < table.size(); ++row) {
+            const auto count = table[row].size();
+            if (count == 0) continue;
+            const float groupWidth = (static_cast<float>(count) - 1) * OverviewTileStep + 1 + 2 * OverviewGroupPadding;
+            if (x > 0 && x + groupWidth > lineWidth) {
+                x = 0;
+                y += OverviewGroupHeight + OverviewGroupGap;
+            }
+            widestFits &= groupWidth <= lineWidth;
+            layout.groups.push_back({row, x, y, groupWidth});
+            x += groupWidth + OverviewGroupGap;
+        }
+
+        layout.rackColumns = static_cast<std::size_t>(std::max(1.0f, std::floor((lineWidth + OverviewTileStep - 1) /
+                                                                                 OverviewTileStep)));
+        const auto rackRows = (rackSize + layout.rackColumns - 1) / layout.rackColumns;
+        const float rackTilesHeight = rackRows == 0 ? 22.0f :
+            ((static_cast<float>(rackRows) - 1) * (OverviewTileHeight + OverviewTileStep - 1) + OverviewTileHeight) *
+                layout.tileSize;
+        layout.rackHeight = hasRack ? OverviewRackHeader + rackTilesHeight : 0;
+        const float fieldHeight = layout.groups.empty() ? 29.0f : (y + OverviewGroupHeight) * layout.tileSize;
+        const float reservedRack = hasRack ? layout.rackHeight + OverviewPanelGap : 0;
+        if (widestFits && fieldHeight + reservedRack <= height) break;
+    }
+    return layout;
+}
+
+Microsoft::WRL::ComPtr<IDWriteTextFormat> OverviewFont(IDWriteFactory& fonts, float size,
+                                                    DWRITE_TEXT_ALIGNMENT alignment, DWRITE_FONT_WEIGHT weight)
+{
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> font;
+    if (FAILED(fonts.CreateTextFormat(L"맑은 고딕", nullptr, weight, DWRITE_FONT_STYLE_NORMAL,
+            DWRITE_FONT_STRETCH_NORMAL, size, L"ko-KR", font.GetAddressOf()))) {
+        throw std::runtime_error("Create field overview font");
+    }
+    font->SetTextAlignment(alignment);
+    font->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    font->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+    return font;
+}
+
+void DrawFieldOverview(ID2D1RenderTarget& canvas, IDWriteFactory& fonts,
+                       const lobby::RummikubLayout& table, std::span<const RummikubTile> rack,
+                       std::span<const RummikubTile> privateTiles, bool hasRack, bool editing)
+{
+    const auto viewport = canvas.GetSize();
+    canvas.Clear(D2D1::ColorF(0x10221F));
+    if (viewport.width < 160 || viewport.height < 240) return;
+
+    constexpr float pad = 20;
+    constexpr float panelInset = 12;
+    constexpr float fieldTop = 67;
+    const float right = viewport.width - pad;
+    const float bottom = viewport.height - pad;
+    const float leftTiles = pad + panelInset;
+    const auto layout = PackOverview(table, rack.size(), hasRack, right - pad - 2 * panelInset,
+                                     bottom - fieldTop - 2 * panelInset);
+    const float rackTop = bottom - layout.rackHeight;
+    const float fieldBottom = hasRack ? rackTop - OverviewPanelGap : bottom;
+    const float tileSize = layout.tileSize;
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> brush;
+    if (FAILED(canvas.CreateSolidColorBrush(D2D1::ColorF(0xF5E9D1), brush.GetAddressOf()))) {
+        throw std::runtime_error("Create field overview brush");
+    }
+    const auto heading = OverviewFont(fonts, 25, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_FONT_WEIGHT_BOLD);
+    const auto label = OverviewFont(fonts, 14, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_FONT_WEIGHT_SEMI_BOLD);
+    const auto digit = OverviewFont(fonts, tileSize * 0.60f, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_FONT_WEIGHT_EXTRA_BOLD);
+    const auto fill = [&](D2D1_RECT_F rect, UINT32 color, float radius) {
+        brush->SetColor(D2D1::ColorF(color));
+        canvas.FillRoundedRectangle(D2D1::RoundedRect(rect, radius, radius), brush.Get());
+    };
+    const auto text = [&](std::wstring_view value, IDWriteTextFormat* format, D2D1_RECT_F rect, D2D1_COLOR_F color) {
+        brush->SetColor(color);
+        canvas.DrawText(value.data(), static_cast<UINT32>(value.size()), format, rect, brush.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+    };
+    const auto drawTile = [&](RummikubTile tile, float x, float y, bool staged) {
+        constexpr std::array values{L"1", L"2", L"3", L"4", L"5", L"6", L"7", L"8", L"9", L"10", L"11", L"12", L"13"};
+        const auto rect = D2D1::RectF(x, y, x + tileSize, y + tileSize * OverviewTileHeight);
+        fill(rect, staged ? 0xC5DFC4 : 0xF4ECD9, tileSize * 0.13f);
+        const auto ink = Inks[Joker(tile) ? Colors : Color(tile)];
+        text(Joker(tile) ? L"★" : values[Value(tile) - 1], digit.Get(), rect, D2D1::ColorF(ink.x, ink.y, ink.z));
+    };
+
+    const auto paper = D2D1::ColorF(0xF5E9D1);
+    const auto muted = D2D1::ColorF(0xB5CBC3);
+    text(L"공개 필드", heading.Get(), D2D1::RectF(pad, 9, right, 42), paper);
+    const auto fieldTiles = std::accumulate(table.begin(), table.end(), std::size_t{0},
+                                           [](std::size_t sum, const auto& group) { return sum + group.size(); });
+    auto summary = L"조합 " + std::to_wstring(layout.groups.size()) + L"개  ·  타일 " + std::to_wstring(fieldTiles) + L"장";
+    if (editing) summary += L"  ·  편집 중";
+    text(summary, label.Get(), D2D1::RectF(pad, 41, right, 63), muted);
+    fill(D2D1::RectF(pad, fieldTop, right, fieldBottom), 0x162D29, 10);
+    if (layout.groups.empty()) {
+        text(L"필드에 놓인 타일이 없습니다.", label.Get(), D2D1::RectF(leftTiles, fieldTop + 12, right, fieldTop + 41), muted);
+    }
+    for (const auto& group : layout.groups) {
+        const float x = leftTiles + group.x * tileSize;
+        const float y = fieldTop + panelInset + group.y * tileSize;
+        const auto border = D2D1::RoundedRect(D2D1::RectF(x, y, x + group.width * tileSize,
+                                                          y + OverviewGroupHeight * tileSize), 5, 5);
+        brush->SetColor(D2D1::ColorF(0x203B35));
+        canvas.FillRoundedRectangle(border, brush.Get());
+        brush->SetColor(D2D1::ColorF(0x416357));
+        canvas.DrawRoundedRectangle(border, brush.Get());
+        for (std::size_t index = 0; index < table[group.row].size(); ++index) {
+            drawTile(table[group.row][index], x + (OverviewGroupPadding + static_cast<float>(index) * OverviewTileStep) * tileSize,
+                     y + OverviewGroupPadding * tileSize, false);
+        }
+    }
+
+    if (!hasRack) return;
+    fill(D2D1::RectF(pad, rackTop, right, bottom), 0x253B33, 10);
+    const auto title = L"내 받침대  ·  " + std::to_wstring(rack.size()) + L"장";
+    text(title, label.Get(), D2D1::RectF(leftTiles, rackTop + 5, right, rackTop + 32), paper);
+    if (rack.empty()) {
+        text(L"받침대가 비었습니다.", label.Get(), D2D1::RectF(leftTiles, rackTop + 33, right, bottom - 8), muted);
+    }
+    const float rackTileStep = (OverviewTileHeight + OverviewTileStep - 1) * tileSize;
+    for (std::size_t index = 0; index < rack.size(); ++index) {
+        const float x = leftTiles + static_cast<float>(index % layout.rackColumns) * OverviewTileStep * tileSize;
+        const float y = rackTop + 34 + static_cast<float>(index / layout.rackColumns) * rackTileStep;
+        const bool staged = std::find(privateTiles.begin(), privateTiles.end(), rack[index]) == privateTiles.end();
+        drawTile(rack[index], x, y, staged);
+    }
 }
 
 bool PrivateRackMatches(const lobby::S2C_RummikubState& state, lobby::PlayerId self,
@@ -325,6 +522,32 @@ void RummikubScene::Update(float seconds)
 {
     TableGameScene::Update(seconds);
     turnFlash_ = std::max(0.0f, turnFlash_ - seconds);
+    if (!drag_ || drag_->pageStep == 0) return;
+    drag_->pageDelay -= seconds;
+    if (drag_->pageDelay > 0) return;
+    if (drag_->pageStep < 0) --tablePage_;
+    else ++tablePage_;
+    if (tablePage_ == 0 || tablePage_ + 1 == TablePages()) drag_->pageStep = 0;
+    drag_->pageDelay = DragPageDelay;
+    RefreshObjects();
+}
+
+std::optional<lobby::Request> RummikubScene::KeyDown(WPARAM key)
+{
+    auto request = TableGameScene::KeyDown(key);
+    if (fieldOverview_ && (key == VK_OEM_3 || request)) ToggleFieldOverview();
+    return request;
+}
+
+void RummikubScene::ToggleFieldOverview()
+{
+    fieldOverview_ = !fieldOverview_;
+    if (fieldOverview_) turnFlash_ = 0;
+    if (drag_) {
+        drag_.reset();
+        dragObjects_.clear();
+        RefreshObjects();
+    }
 }
 
 void RummikubScene::ApplyRoomState(const lobby::S2C_RoomState& room)
@@ -343,6 +566,11 @@ bool RummikubScene::CanEdit() const
     return !pending_ && state_.turn == self_ && rack_.revision == state_.revision;
 }
 
+bool RummikubScene::CanSortRack() const
+{
+    return rack_.revision != 0 && rack_.revision == state_.revision;
+}
+
 bool RummikubScene::LockedRow(std::size_t row) const
 {
     return !rack_.opened && row < state_.table.size();
@@ -352,7 +580,7 @@ bool RummikubScene::ApplyRummikubState(const lobby::S2C_RummikubState& state)
 {
     if (state.revision <= state_.revision) return true;
     if (state.turn != state_.turn) {
-        turnFlash_ = state.turn == self_ ? TurnFlashSeconds : 0.0f;
+        turnFlash_ = state.turn == self_ && !fieldOverview_ ? TurnFlashSeconds : 0.0f;
     }
     state_ = state;
     SetTurnPlayer(state.turn);
@@ -364,10 +592,6 @@ bool RummikubScene::ApplyRummikubRack(const lobby::S2C_RummikubRack& rack)
 {
     if (!PrivateRackMatches(state_, self_, rack) || rack_.revision == rack.revision) return false;
     rack_ = rack;
-    std::sort(rack_.tiles.begin(), rack_.tiles.end(), [](auto left, auto right) {
-        if (Joker(left) || Joker(right)) return std::pair{Joker(left), left} < std::pair{Joker(right), right};
-        return std::pair{Color(left), Value(left)} < std::pair{Color(right), Value(right)};
-    });
     Restore();
     return true;
 }
@@ -376,11 +600,24 @@ void RummikubScene::Restore()
 {
     draft_ = state_.table;
     rackDraft_ = rack_.revision == state_.revision ? rack_.tiles : std::vector<RummikubTile>{};
-    selected_.reset();
+    drag_.reset();
+    dragObjects_.clear();
     pending_ = false;
+    SortRack();
     tablePage_ = std::min(tablePage_, TablePages() - 1);
-    if (rack_.revision == state_.revision) rackPage_ = std::min(rackPage_, RackPages() - 1);
     RefreshObjects();
+}
+
+void RummikubScene::SortRack()
+{
+    const auto key = [&](RummikubTile tile) -> std::pair<int, int> {
+        if (Joker(tile)) return {Numbers + 1, tile};
+        if (rackOrder_ == RackOrder::Number) return {Value(tile), Color(tile)};
+        return {Color(tile), Value(tile)};
+    };
+    std::stable_sort(rackDraft_.begin(), rackDraft_.end(), [&](auto left, auto right) {
+        return key(left) < key(right);
+    });
 }
 
 void RummikubScene::OnRejection()
@@ -393,17 +630,10 @@ std::size_t RummikubScene::TablePages() const
     return Pages(draft_.size() + (CanEdit() ? 1 : 0), TableRows);
 }
 
-std::size_t RummikubScene::RackPages() const
-{
-    return Pages(rackDraft_.size() + (CanEdit() ? 1 : 0), RackSlots);
-}
-
 void RummikubScene::RefreshObjects()
 {
     objects_.clear();
-    const auto selected = [&](Zone zone, std::size_t row, std::size_t column) {
-        return selected_ && selected_->zone == zone && selected_->row == row && selected_->column == column;
-    };
+    const auto held = [&](Slot slot) { return drag_ && drag_->source == slot; };
     for (std::size_t visibleRow = 0; visibleRow < TableRows; ++visibleRow) {
         const auto row = tablePage_ * TableRows + visibleRow;
         const float z = RowZ(visibleRow, TableZ);
@@ -412,8 +642,9 @@ void RummikubScene::RefreshObjects()
         if (row > draft_.size()) continue;
         const auto columns = row < draft_.size() ? draft_[row].size() : 0;
         for (std::size_t column = 0; column < columns; ++column) {
-            AddTile(objects_, draft_[row][column], ColumnX(column), z, facing_,
-                    selected(Zone::Table, row, column), false);
+            if (!held({Zone::Table, row, column})) {
+                AddTile(objects_, draft_[row][column], ColumnX(column), z, facing_, false, false);
+            }
         }
         if (CanEdit() && !LockedRow(row) && columns < lobby::RummikubMeldLimit) {
             const float x = ColumnX(columns);
@@ -423,75 +654,145 @@ void RummikubScene::RefreshObjects()
         }
     }
     if (Participating()) {
-        objects_.push_back(Part(RoomShape::Box, RoomMaterial::Walnut, {0, Top + 0.010f, RackZ - PitchZ / 2},
-                               {1.67f, 0.020f, 0.317f}, {0.57f, 0.43f, 0.32f, 1}, facing_));
-        for (std::size_t slot = 0; slot < RackSlots; ++slot) {
-            const auto index = rackPage_ * RackSlots + slot;
-            if (index >= rackDraft_.size()) break;
-            const auto tile = rackDraft_[index];
+        const auto grid = RackLayout(rackDraft_.size());
+        objects_.push_back(Part(RoomShape::Box, RoomMaterial::Walnut, {0, Top + 0.010f, RackFront + grid.Depth() / 2},
+                               {RackWidth, 0.020f, grid.Depth()}, {0.57f, 0.43f, 0.32f, 1}, facing_));
+        for (std::size_t slot = 0; slot < rackDraft_.size(); ++slot) {
+            if (held({Zone::Rack, 0, slot})) continue;
+            const auto tile = rackDraft_[slot];
             const bool staged = std::find(rack_.tiles.begin(), rack_.tiles.end(), tile) == rack_.tiles.end();
-            AddTile(objects_, tile, ColumnX(slot % Columns), RowZ(slot / Columns, RackZ), facing_,
-                    selected(Zone::Rack, 0, index), staged);
+            AddTile(objects_, tile, grid.X(slot), grid.Z(slot), facing_, false, staged, grid.Scale());
         }
     }
     const std::array enabled{
         tablePage_ > 0, tablePage_ + 1 < TablePages(), CanEdit(), CanEdit(), CanEdit(),
-        rackPage_ > 0, rackPage_ + 1 < RackPages()
+        CanSortRack(), CanSortRack()
     };
     for (std::size_t index = 0; index < Buttons.size(); ++index) {
-        if (index >= PreviousRack && !Participating()) break;
+        if (index >= NumberSort && !Participating()) break;
         const auto& button = Buttons[index];
-        const auto tint = enabled[index] ? XMFLOAT4{0.38f, 0.65f, 0.55f, 1} : Tray;
+        const bool activeSort = (index == NumberSort && rackOrder_ == RackOrder::Number) ||
+                                (index == ColorSort && rackOrder_ == RackOrder::Color);
+        auto tint = enabled[index] ? XMFLOAT4{0.38f, 0.65f, 0.55f, 1} : Tray;
+        if (enabled[index] && activeSort) tint = {0.88f, 0.58f, 0.25f, 1};
         objects_.push_back(Part(RoomShape::Box, RoomMaterial::Stone, {button.x, Top + 0.017f, button.z},
                                {0.165f, 0.034f, 0.116f}, tint, facing_));
-        objects_.push_back(Glyph(button.glyph, button.x, TileFace + 0.0007f, button.z, 0.075f, 0.068f,
-                                enabled[index] ? Ivory : XMFLOAT4{0.47f, 0.49f, 0.43f, 1}, facing_));
-    }
-}
-
-void RummikubScene::SelectSlot(Slot slot)
-{
-    if (slot.zone == Zone::Table && (LockedRow(slot.row) || slot.row > draft_.size())) return;
-    if (selected_) {
-        if (selected_->zone == slot.zone && selected_->row == slot.row && selected_->column == slot.column) {
-            selected_.reset();
+        const auto ink = enabled[index] ? Ivory : XMFLOAT4{0.47f, 0.49f, 0.43f, 1};
+        const float y = TileFace + 0.0007f;
+        if (index == NumberSort) {
+            objects_.push_back(Glyph(1, button.x - 0.023f, y, button.z, 0.040f, 0.068f, ink, facing_));
+            objects_.push_back(Glyph(2, button.x + 0.023f, y, button.z, 0.040f, 0.068f, ink, facing_));
+        } else if (index == ColorSort) {
+            for (int swatch = 0; swatch < 3; ++swatch) {
+                const float x = button.x + static_cast<float>(swatch - 1) * 0.035f;
+                objects_.push_back(Part(RoomShape::Box, RoomMaterial::Plaster, {x, y, button.z},
+                                       {0.025f, 0.002f, 0.047f}, enabled[index] ? Inks[swatch] : ink, facing_, 0.55f));
+            }
         } else {
-            MoveSelected(slot);
+            objects_.push_back(Glyph(button.glyph, button.x, y, button.z, 0.075f, 0.068f, ink, facing_));
         }
-    } else if (slot.zone == Zone::Rack ? slot.column < rackDraft_.size() :
-               slot.row < draft_.size() && slot.column < draft_[slot.row].size()) {
-        selected_ = slot;
     }
-    RefreshObjects();
 }
 
-void RummikubScene::MoveSelected(Slot slot)
+std::optional<XMFLOAT3> RummikubScene::LocalPoint(const RoomRenderer& renderer, POINT point, float height) const
 {
-    const auto source = *selected_;
-    if (slot.zone == Zone::Table) {
-        if (slot.row == draft_.size()) draft_.emplace_back();
-        const auto size = draft_[slot.row].size();
-        if (size == lobby::RummikubMeldLimit && !(source.zone == Zone::Table && source.row == slot.row)) return;
+    const auto hit = renderer.PointOnPlane(point, height);
+    if (!hit) return std::nullopt;
+    XMFLOAT3 local;
+    XMStoreFloat3(&local, XMVector3TransformCoord(XMLoadFloat3(&*hit), XMMatrixRotationY(-facing_)));
+    return local;
+}
+
+std::optional<RummikubScene::Slot> RummikubScene::SlotAt(const XMFLOAT3& local) const
+{
+    const auto column = std::lround((local.x - ColumnX(0)) / PitchX);
+    const auto row = std::lround((TableZ - local.z) / PitchZ);
+    if (column >= 0 && column < static_cast<long>(Columns) && row >= 0 && row < static_cast<long>(TableRows)) {
+        return Slot{Zone::Table, tablePage_ * TableRows + static_cast<std::size_t>(row),
+                    static_cast<std::size_t>(column)};
     }
+
+    const auto grid = RackLayout(rackDraft_.size());
+    const auto rackColumn = static_cast<long>(std::floor((local.x - grid.LeftEdge()) / grid.stepX));
+    const auto rackRow = static_cast<long>(std::floor((RackFront + grid.Depth() - local.z) / grid.stepZ));
+    if (rackColumn < 0 || rackColumn >= static_cast<long>(grid.columns) ||
+        rackRow < 0 || rackRow >= static_cast<long>(grid.rows)) return std::nullopt;
+    return Slot{Zone::Rack, 0, static_cast<std::size_t>(rackRow) * grid.columns + static_cast<std::size_t>(rackColumn)};
+}
+
+std::optional<RummikubTile> RummikubScene::TileAt(Slot slot) const
+{
+    if (slot.zone == Zone::Table && (slot.row >= draft_.size() || LockedRow(slot.row))) return std::nullopt;
+    const auto& tiles = slot.zone == Zone::Rack ? rackDraft_ : draft_[slot.row];
+    if (slot.column >= tiles.size()) return std::nullopt;
+    return tiles[slot.column];
+}
+
+bool RummikubScene::CanDrop(Slot destination) const
+{
+    if (!drag_ || !CanEdit() || destination == drag_->source) return false;
+    if (destination.zone == Zone::Rack) return true;
+    if (destination.row > draft_.size() || LockedRow(destination.row)) return false;
+    return destination.row == draft_.size() || draft_[destination.row].size() < lobby::RummikubMeldLimit ||
+           (drag_->source.zone == Zone::Table && drag_->source.row == destination.row);
+}
+
+void RummikubScene::MoveTile(Slot source, Slot destination)
+{
+    if (destination.zone == Zone::Table && destination.row == draft_.size()) draft_.emplace_back();
     auto& from = source.zone == Zone::Rack ? rackDraft_ : draft_[source.row];
-    auto& to = slot.zone == Zone::Rack ? rackDraft_ : draft_[slot.row];
-    auto insertion = std::min(slot.column, to.size());
-    if (&from == &to && source.column < insertion) --insertion;
+    auto& to = destination.zone == Zone::Rack ? rackDraft_ : draft_[destination.row];
     const auto tile = from[source.column];
     from.erase(from.begin() + source.column);
+    const auto insertion = std::min(destination.column, to.size());
     to.insert(to.begin() + insertion, tile);
-    selected_.reset();
     std::erase_if(draft_, [](const auto& row) { return row.empty(); });
     tablePage_ = std::min(tablePage_, TablePages() - 1);
-    rackPage_ = std::min(rackPage_, RackPages() - 1);
+}
+
+void RummikubScene::UpdateDrag(POINT point, const RoomRenderer& renderer)
+{
+    dragObjects_.clear();
+    const auto local = LocalPoint(renderer, point, TileFace);
+    const auto control = local ? ButtonAt(*local) : std::nullopt;
+    int pageStep = 0;
+    if (control == PreviousTable && tablePage_ > 0) pageStep = -1;
+    if (control == NextTable && tablePage_ + 1 < TablePages()) pageStep = 1;
+    if (drag_->pageStep != pageStep) {
+        drag_->pageStep = pageStep;
+        drag_->pageDelay = DragPageDelay;
+    }
+
+    const auto location = LocalPoint(renderer, point, TileFace + DragLift);
+    if (!location) return;
+    const auto grid = RackLayout(rackDraft_.size());
+    auto scale = drag_->source.zone == Zone::Rack ? grid.Scale() : XMFLOAT2{1, 1};
+    if (local) {
+        if (const auto slot = SlotAt(*local); slot && CanDrop(*slot)) {
+            const bool rack = slot->zone == Zone::Rack;
+            const auto columns = rack ? rackDraft_.size() : slot->row < draft_.size() ? draft_[slot->row].size() : 0;
+            const bool sameRow = slot->zone == drag_->source.zone && slot->row == drag_->source.row;
+            auto column = std::min(slot->column, columns - (sameRow ? 1 : 0));
+            if (rack) column = std::min(column, grid.columns * grid.rows - 1);
+            scale = rack ? grid.Scale() : XMFLOAT2{1, 1};
+            const float x = rack ? grid.X(column) : ColumnX(column);
+            const float z = rack ? grid.Z(column) : RowZ(slot->row % TableRows, TableZ);
+            dragObjects_.push_back(Part(RoomShape::Box, RoomMaterial::Plaster, {x, TileFace + 0.003f, z},
+                                      {0.105f * scale.x, 0.003f, 0.139f * scale.y},
+                                      {0.32f, 0.96f, 0.62f, 0.48f}, facing_, 0.66f));
+        }
+    }
+    AddTile(dragObjects_, drag_->tile, location->x, location->z, facing_, true, false, scale, DragLift);
 }
 
 std::optional<lobby::Request> RummikubScene::UseControl(std::size_t control)
 {
     if (control == PreviousTable && tablePage_ > 0) --tablePage_;
     if (control == NextTable && tablePage_ + 1 < TablePages()) ++tablePage_;
-    if (control == PreviousRack && rackPage_ > 0) --rackPage_;
-    if (control == NextRack && rackPage_ + 1 < RackPages()) ++rackPage_;
+    if ((control == NumberSort || control == ColorSort) && CanSortRack()) {
+        rackOrder_ = control == NumberSort ? RackOrder::Number : RackOrder::Color;
+        SortRack();
+    }
     if (CanEdit()) {
         if (control == CancelEdit) {
             Restore();
@@ -499,9 +800,7 @@ std::optional<lobby::Request> RummikubScene::UseControl(std::size_t control)
         }
         if (control == DrawTile || control == SubmitTiles) {
             pending_ = true;
-            selected_.reset();
             tablePage_ = std::min(tablePage_, TablePages() - 1);
-            rackPage_ = std::min(rackPage_, RackPages() - 1);
             RefreshObjects();
             if (control == DrawTile) return lobby::C2S_RummikubDraw{state_.revision};
             auto table = draft_;
@@ -515,37 +814,42 @@ std::optional<lobby::Request> RummikubScene::UseControl(std::size_t control)
 
 std::optional<lobby::Request> RummikubScene::Pointer(ScenePointer action, POINT point, const RoomRenderer& renderer)
 {
+    if (fieldOverview_) return std::nullopt;
+    if (drag_) {
+        if (action == ScenePointer::Move) UpdateDrag(point, renderer);
+        if (action == ScenePointer::Leave) {
+            dragObjects_.clear();
+            drag_->pageStep = 0;
+        }
+        if (action == ScenePointer::Release || action == ScenePointer::Cancel) {
+            if (action == ScenePointer::Release) {
+                if (const auto local = LocalPoint(renderer, point, TileFace)) {
+                    if (const auto slot = SlotAt(*local); slot && CanDrop(*slot)) MoveTile(drag_->source, *slot);
+                }
+            }
+            drag_.reset();
+            dragObjects_.clear();
+            RefreshObjects();
+        }
+        return std::nullopt;
+    }
+
     if (action != ScenePointer::Click || !focus_.FirstPerson() || !focus_.Ready()) return std::nullopt;
-    const auto hit = renderer.PointOnPlane(point, TileFace);
-    if (hit && hit->x * hit->x + hit->z * hit->z <= 1.20f * 1.20f) {
+    const auto local = LocalPoint(renderer, point, TileFace);
+    if (local && local->x * local->x + local->z * local->z <= TableHitRadius * TableHitRadius) {
         if (!focus_.LookingAtTable()) {
             if (const auto look = focus_.LookAtTable()) return *look;
             return std::nullopt;
         }
-        XMFLOAT3 local;
-        XMStoreFloat3(&local, XMVector3TransformCoord(XMLoadFloat3(&*hit), XMMatrixRotationY(-facing_)));
-        for (std::size_t index = 0; index < Buttons.size(); ++index) {
-            if (index >= PreviousRack && !Participating()) break;
-            const auto& button = Buttons[index];
-            if (std::abs(local.x - button.x) <= 0.083f && std::abs(local.z - button.z) <= 0.059f) {
-                return UseControl(index);
-            }
+        if (const auto control = ButtonAt(*local); control && (*control < NumberSort || Participating())) {
+            return UseControl(*control);
         }
         if (CanEdit()) {
-            const long column = std::lround((local.x - ColumnX(0)) / PitchX);
-            if (column >= 0 && column < static_cast<long>(Columns)) {
-                const auto tileColumn = static_cast<std::size_t>(column);
-                for (std::size_t row = 0; row < TableRows; ++row) {
-                    if (std::abs(local.z - RowZ(row, TableZ)) < PitchZ / 2) {
-                        SelectSlot({Zone::Table, tablePage_ * TableRows + row, tileColumn});
-                        return std::nullopt;
-                    }
-                }
-                for (std::size_t row = 0; row < RackRows; ++row) {
-                    if (std::abs(local.z - RowZ(row, RackZ)) < PitchZ / 2) {
-                        SelectSlot({Zone::Rack, 0, rackPage_ * RackSlots + row * Columns + tileColumn});
-                        return std::nullopt;
-                    }
+            if (const auto slot = SlotAt(*local)) {
+                if (const auto tile = TileAt(*slot)) {
+                    drag_ = Drag{*slot, *tile};
+                    RefreshObjects();
+                    UpdateDrag(point, renderer);
                 }
             }
         }
@@ -581,19 +885,26 @@ std::size_t RummikubScene::BuildTurnIndicators(std::span<RoomObject, 4> objects)
     if (glow == 0) return 2;
     auto rail = ink;
     rail.w = glow;
-    objects[2] = Part(RoomShape::Box, RoomMaterial::Plaster, {0, Top + 0.027f, RackZ + 0.086f},
+    const auto grid = RackLayout(rackDraft_.size());
+    objects[2] = Part(RoomShape::Box, RoomMaterial::Plaster, {0, Top + 0.027f, RackFront + grid.Depth() + 0.008f},
                       {1.64f, 0.006f, 0.015f}, rail, facing_, 1.4f);
-    objects[3] = Part(RoomShape::Box, RoomMaterial::Plaster, {0, Top + 0.027f, RackZ - PitchZ - 0.086f},
+    objects[3] = Part(RoomShape::Box, RoomMaterial::Plaster, {0, Top + 0.027f, RackFront - 0.008f},
                       {1.64f, 0.006f, 0.015f}, rail, facing_, 1.4f);
     return 4;
 }
 
 bool RummikubScene::Draw(RoomRenderer& renderer, const LobbyView& room) const
 {
+    if (fieldOverview_) {
+        return renderer.DrawCanvas([&](ID2D1RenderTarget& canvas, IDWriteFactory& fonts) {
+            DrawFieldOverview(canvas, fonts, draft_, rackDraft_, rack_.tiles, Participating(), draft_ != state_.table);
+        });
+    }
+
     std::array<RoomObject, 4> turnObjects{};
     const auto count = BuildTurnIndicators(turnObjects);
     return DrawWorld(renderer, room, focus_.Camera(), lobby::Game::Rummikub, false,
-                     {objects_, std::span(turnObjects).first(count)},
+                     {objects_, std::span(turnObjects).first(count), dragObjects_},
                      focus_.FirstPerson() ? focus_.Seat() : -1, focus_.HeadPoses(), focus_.LookingAtTable());
 }
 
@@ -618,10 +929,13 @@ void RummikubScene::DrawPanel(HDC dc, RECT area, const LobbyView& room, const st
         titleLine = name(state_.turn) + L" 차례";
     }
 
-    auto details = L"더미 " + std::to_wstring(state_.poolCount) + L"장  ·  테이블 " +
-                   std::to_wstring(tablePage_ + 1) + L"/" + std::to_wstring(TablePages());
+    auto details = L"더미 " + std::to_wstring(state_.poolCount) + L"장";
+    if (!fieldOverview_) {
+        details += L"  ·  테이블 " + std::to_wstring(tablePage_ + 1) + L"/" + std::to_wstring(TablePages());
+    }
     if (Participating()) {
-        details += L"  ·  받침대 " + std::to_wstring(rackPage_ + 1) + L"/" + std::to_wstring(RackPages());
+        details += L"  ·  패 " + std::to_wstring(rackDraft_.size()) + L"장";
+        details += rackOrder_ == RackOrder::Number ? L" 숫자순" : L" 색깔순";
     } else {
         details += L"  ·  관전 중";
     }
@@ -638,9 +952,14 @@ void RummikubScene::DrawPanel(HDC dc, RECT area, const LobbyView& room, const st
         }
     }
     room.DrawPanel(dc, area, status, L"루미큐브", titleLine, false, false, details, counts);
-    const std::wstring_view actions = state_.poolCount ? L"타일 → 놓을 곳  |  + 뽑기  ✓ 제출  × 취소" :
-                                                         L"타일 → 놓을 곳  |  + 패스  ✓ 제출  × 취소";
-    if (CanEdit()) {
+    if (Participating()) {
+        std::wstring_view actions = L"받침대 아래  12 숫자순 · 색상칩 색깔순";
+        if (fieldOverview_) {
+            actions = L"타일을 옮기려면 테이블로 돌아가세요.";
+        } else if (CanEdit()) {
+            actions = state_.poolCount ? L"타일 끌어 놓기  |  + 뽑기  ✓ 제출  × 취소" :
+                                         L"타일 끌어 놓기  |  + 패스  ✓ 제출  × 취소";
+        }
         const auto oldFont = SelectObject(dc, GetStockObject(DEFAULT_GUI_FONT));
         const auto oldColor = SetTextColor(dc, RGB(212, 189, 158));
         RECT hint{LobbyView::Split(area) + 26, 211, area.right - 26, 240};
