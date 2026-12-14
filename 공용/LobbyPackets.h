@@ -19,6 +19,7 @@ inline constexpr std::uint8_t DuelSeats = 2;
 inline constexpr std::uint8_t MaxRoomSeats = 6;
 inline constexpr std::size_t MaxNameBytes = 48;
 inline constexpr std::size_t MaxChatBytes = 240;
+inline constexpr std::uint8_t EmojiCount = 16;
 inline constexpr int OmokSize = 15;
 inline constexpr std::size_t MaxChessFenBytes = 96;
 inline constexpr std::uint8_t NoIntersection = 255;
@@ -69,11 +70,11 @@ inline constexpr std::size_t UnoTradeLimit = 4;
 inline constexpr std::size_t UnoDetectionBytes = (UnoDeckSize + 7) / 8;
 enum class PacketType : std::uint8_t {
     CreateRoom = 1, JoinRoom = 2, LeaveRoom = 3, SendChat = 4,
-    ConfigureRoom = 5, StartGame = 6, PlaceStone = 7, ReturnToLobby = 8, TableLook = 9, ChessMove = 10,
+    ConfigureRoom = 5, StartGame = 6, PlaceStone = 7, ReturnToLobby = 8, TableLook = 9, ChessMove = 10, SendEmoji = 11,
     HalliGalliAction = 30,
     RummikubDraw = 40, RummikubSubmit = 41,
     RoomState = 101, LeftRoom = 102, Chat = 103, Error = 104, RoomClosed = 105, OmokState = 106,
-    PlayerLook = 107, ChessState = 108, PlayerDefeated = 109,
+    PlayerLook = 107, ChessState = 108, PlayerDefeated = 109, Emoji = 110,
     UnoPlay = 20, UnoDraw = 21, UnoEffect = 22,
     UnoState = 120, UnoHand = 121,
     HalliGalliState = 130, HalliGalliRejected = 131,
@@ -104,6 +105,7 @@ inline bool HasEnoughPlayers(Game game, const std::array<Player, MaxRoomSeats>& 
 struct C2S_CreateRoom { RoomSettings settings; std::string name; };
 struct C2S_JoinRoom { RoomCode code; std::string name; };
 struct C2S_LeaveRoom {};
+struct C2S_Emoji { std::uint8_t id; };
 struct C2S_Chat { std::string text; };
 struct C2S_ConfigureRoom { RoomSettings settings; };
 struct C2S_StartGame {};
@@ -134,7 +136,7 @@ inline constexpr std::size_t RummikubMeldLimit = 13;
 
 struct C2S_RummikubDraw { std::uint32_t revision; };
 struct C2S_RummikubSubmit { std::uint32_t revision; RummikubLayout table; };
-using Request = std::variant<C2S_CreateRoom, C2S_JoinRoom, C2S_LeaveRoom, C2S_Chat,
+using Request = std::variant<C2S_CreateRoom, C2S_JoinRoom, C2S_LeaveRoom, C2S_Chat, C2S_Emoji,
                              C2S_ConfigureRoom, C2S_StartGame, C2S_PlaceStone, C2S_ReturnToLobby, C2S_TableLook,
                              C2S_ChessMove, C2S_UnoPlay, C2S_UnoDraw, C2S_UnoEffect, C2S_HalliGalliAction,
                              C2S_RummikubDraw, C2S_RummikubSubmit>;
@@ -152,6 +154,7 @@ struct S2C_RoomState {
 };
 struct S2C_LeftRoom {};
 struct S2C_RoomClosed {};
+struct S2C_Emoji { PlayerId sender; std::uint8_t id; };
 struct S2C_Chat { PlayerId sender; std::string name; std::string text; };
 struct S2C_Error { Error code; };
 struct S2C_PlayerLook { PlayerId player, target; };
@@ -248,7 +251,7 @@ struct S2C_RummikubRack {
     bool opened = false;
     std::vector<RummikubTile> tiles;
 };
-using Reply = std::variant<S2C_RoomState, S2C_LeftRoom, S2C_RoomClosed, S2C_Chat, S2C_Error, S2C_OmokState,
+using Reply = std::variant<S2C_RoomState, S2C_LeftRoom, S2C_RoomClosed, S2C_Chat, S2C_Emoji, S2C_Error, S2C_OmokState,
                            S2C_PlayerLook, S2C_ChessState, S2C_PlayerDefeated, S2C_UnoState, S2C_UnoHand, S2C_HalliGalliState, S2C_HalliGalliRejected, S2C_RummikubState, S2C_RummikubRack>;
 
 // The TCP layer adds a two-byte big-endian payload length. Each payload starts

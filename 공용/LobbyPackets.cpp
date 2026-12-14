@@ -167,6 +167,9 @@ std::string Encode(const Request& request)
             writer.Text(packet.name);
         } else if constexpr (std::is_same_v<Packet, C2S_LeaveRoom>) {
             writer.TypeByte(Type::LeaveRoom);
+        } else if constexpr (std::is_same_v<Packet, C2S_Emoji>) {
+            writer.TypeByte(Type::SendEmoji);
+            writer.Byte(packet.id);
         } else if constexpr (std::is_same_v<Packet, C2S_Chat>) {
             writer.TypeByte(Type::SendChat);
             writer.Text(packet.text);
@@ -244,6 +247,10 @@ std::string Encode(const Reply& reply)
             writer.TypeByte(Type::LeftRoom);
         } else if constexpr (std::is_same_v<Packet, S2C_RoomClosed>) {
             writer.TypeByte(Type::RoomClosed);
+        } else if constexpr (std::is_same_v<Packet, S2C_Emoji>) {
+            writer.TypeByte(Type::Emoji);
+            writer.Number(packet.sender);
+            writer.Byte(packet.id);
         } else if constexpr (std::is_same_v<Packet, S2C_Chat>) {
             writer.TypeByte(Type::Chat);
             writer.Number(packet.sender);
@@ -368,6 +375,12 @@ std::optional<Request> DecodeRequest(std::string_view payload)
         request = C2S_JoinRoom{reader.Number(), reader.Text(MaxNameBytes)};
         break;
     case Type::LeaveRoom: request = C2S_LeaveRoom{}; break;
+    case Type::SendEmoji: {
+        const auto id = reader.Byte();
+        if (!id || id > EmojiCount) return std::nullopt;
+        request = C2S_Emoji{id};
+        break;
+    }
     case Type::SendChat: request = C2S_Chat{reader.Text(MaxChatBytes)}; break;
     case Type::ConfigureRoom: {
         const RoomSettings settings{static_cast<Game>(reader.Byte()), reader.Byte(), reader.Byte()};
@@ -477,6 +490,12 @@ std::optional<Reply> DecodeReply(std::string_view payload)
             return std::nullopt;
         }
         reply = look;
+        break;
+    }
+    case Type::Emoji: {
+        const S2C_Emoji emoji{reader.Number(), reader.Byte()};
+        if (!emoji.sender || !emoji.id || emoji.id > EmojiCount) return std::nullopt;
+        reply = emoji;
         break;
     }
     case Type::Chat: {

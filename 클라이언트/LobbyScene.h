@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Scene.h"
+#include "Emoji.h"
 
 #include <Windows.h>
 #include <array>
@@ -18,6 +19,15 @@ public:
         std::wstring text;
         std::chrono::steady_clock::time_point expires;
     };
+
+    struct Reaction {
+        lobby::PlayerId player;
+        std::uint8_t id;
+        Clock::time_point started;
+    };
+    EmojiWheel wheel;
+    void React(lobby::S2C_Emoji emoji);
+    const auto& Reactions() const { return reactions_; }
 
     LobbyView();
     ~LobbyView();
@@ -50,6 +60,7 @@ private:
 
     std::optional<lobby::S2C_RoomState> room_;
     std::deque<Bubble> bubbles_;
+    std::vector<Reaction> reactions_;
     std::deque<Defeat> defeats_;
     std::array<std::wstring, lobby::MaxRoomSeats> seatLabels_;
     std::array<std::wstring, lobby::MaxRoomSeats> lookLabels_;

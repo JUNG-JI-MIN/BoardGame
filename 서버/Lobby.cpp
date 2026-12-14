@@ -46,6 +46,13 @@ void Lobby::Handle(lobby::PlayerId id, std::string_view payload, bool local)
             Leave(id, true);
         } else if constexpr (std::is_same_v<Packet, C2S_Chat>) {
             Chat(id, std::move(packet));
+        } else if constexpr (std::is_same_v<Packet, C2S_Emoji>) {
+            const auto* room = FindRoom(id);
+            if (!room || !room->HasMatch()) return;
+            const Reply reply = S2C_Emoji{id, packet.id};
+            for (const auto& seat : room->seats) {
+                if (seat.id) send_(seat.id, reply);
+            }
         } else if constexpr (std::is_same_v<Packet, C2S_ConfigureRoom>) {
             Configure(id, packet);
         } else if constexpr (std::is_same_v<Packet, C2S_StartGame>) {

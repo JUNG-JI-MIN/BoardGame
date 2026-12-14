@@ -47,6 +47,7 @@ LRESULT CALLBACK ViewportProc(HWND window, UINT message, WPARAM wParam, LPARAM l
     case WM_MOUSELEAVE:
     case WM_LBUTTONDOWN:
     case WM_LBUTTONUP:
+    case WM_KILLFOCUS:
     case WM_CANCELMODE:
     case WM_CAPTURECHANGED:
         SendMessageW(GetParent(window), ViewportInput, message, lParam);
@@ -152,6 +153,16 @@ public:
 
     bool HandleKeyboard(const MSG& message)
     {
+        if (room_.wheel.active) {
+            if (message.message == WM_KEYUP && message.wParam == 'E') {
+                FinishWheel(message.hwnd == viewport_);
+                return true;
+            }
+            if (message.message == WM_KEYDOWN) {
+                if (message.wParam == VK_ESCAPE) FinishWheel(false);
+                return true;
+            }
+        }
         if (message.message != WM_KEYDOWN) return false;
         if (message.hwnd == Control(ChatInput) && message.wParam == VK_RETURN) {
             SendMessageToRoom();
@@ -161,6 +172,19 @@ public:
         const auto* state = room_.Room();
         const bool repeat = (message.lParam & (1L << 30)) != 0;
         if (message.hwnd != viewport_ || !state || !state->playing || busy_ || pendingScene_ || repeat) return false;
+        if (message.wParam == 'E' && !scene_->CapturesPointer() && options_.Emojis().front()) {
+            RECT area{};
+            GetClientRect(viewport_, &area);
+            POINT center{area.right / 2, area.bottom / 2};
+            ClientToScreen(viewport_, &center);
+            GetCursorPos(&beforeWheel_);
+            SetCapture(viewport_);
+            if (GetCapture() == viewport_ && SetCursorPos(center.x, center.y)) {
+                room_.wheel = {options_.Emojis(), EmojiWheel::Clock::now(), -1, true};
+                frameDirty_ = true;
+            } else if (GetCapture() == viewport_) ReleaseCapture();
+            return true;
+        }
         const auto overview = scene_->FieldOverview();
         const auto request = scene_->KeyDown(message.wParam);
         const bool overviewChanged = scene_->FieldOverview() != overview;
@@ -183,7 +207,7 @@ public:
         frameDirty_ |= room_.ExpireOverlays(now);
         const auto sceneRedraw = scene_->NextRedraw();
         frameDirty_ |= sceneRedraw && *sceneRedraw <= now;
-        if (!frameDirty_ && !scene_->Animating() && !room_.DefeatFading(now)) {
+        if (!frameDirty_ && !room_.wheel.active && room_.Reactions().empty() && !scene_->Animating() && !room_.DefeatFading(now)) {
             lastFrame_.reset();
             auto next = room_.NextOverlayChange(now);
             if (sceneRedraw && (!next || *sceneRedraw < *next)) next = sceneRedraw;
@@ -233,7 +257,7 @@ private:
             return 0;
         case ClientNetwork::MessageReady:
             HandleNetwork();
-            if (GetCapture() == viewport_ && !scene_->CapturesPointer()) ReleaseCapture();
+            if (GetCapture() == viewport_ && !room_.wheel.active && !scene_->CapturesPointer()) ReleaseCapture();
             frameDirty_ = true;
             return 0;
         case ViewportPaint:
@@ -530,6 +554,7 @@ private:
             DestroyWindow(window_);
             return;
         }
+        FinishWheel(false);
         room_.Reset();
         scene_ = std::make_unique<MainMenuScene>();
         busy_ = false;
@@ -626,7 +651,7 @@ private:
             if (!busy_ && scene_->FieldOverview().has_value()) {
                 scene_->ToggleFieldOverview();
                 SetFocus(viewport_);
-                if (GetCapture() == viewport_ && !scene_->CapturesPointer()) ReleaseCapture();
+                if (GetCapture() == viewport_ && !room_.wheel.active && !scene_->CapturesPointer()) ReleaseCapture();
                 frameDirty_ = true;
                 UpdateControls();
                 InvalidateRect(window_, nullptr, FALSE);
@@ -670,10 +695,41 @@ private:
         }
     }
 
+    void UpdateWheel()
+    {
+        POINT p{};
+        RECT area{};
+        GetCursorPos(&p);
+        ScreenToClient(viewport_, &p);
+        GetClientRect(viewport_, &area);
+        const float width = static_cast<float>(area.right), height = static_cast<float>(area.bottom);
+        room_.wheel.Point(p.x - width / 2, p.y - height / 2, EmojiWheel::Radius(width, height));
+    }
+
+    void FinishWheel(bool send)
+    {
+        auto& wheel = room_.wheel;
+        if (!wheel.active) return;
+        UpdateWheel();
+        wheel.active = false;
+        if (GetCapture() == viewport_) ReleaseCapture();
+        if (GetFocus() == viewport_) SetCursorPos(beforeWheel_.x, beforeWheel_.y);
+        frameDirty_ = true;
+        if (send && wheel.selected >= 0 && !busy_ && room_.Room() && room_.Room()->playing &&
+            !network_.Send(lobby::C2S_Emoji{wheel.slots[wheel.selected]}))
+            Status(L"이모지를 전송하지 못했습니다.");
+    }
+
     void HandleViewport(UINT message, LPARAM coords)
     {
         const auto* state = room_.Room();
         if (!renderer_) return;
+        if (room_.wheel.active) {
+            if (message == WM_KILLFOCUS || message == WM_CANCELMODE || message == WM_CAPTURECHANGED)
+                FinishWheel(false);
+            else if (message == WM_MOUSEMOVE) UpdateWheel();
+            return;
+        }
         if (busy_ || !state || !state->playing) {
             if (scene_->CapturesPointer()) scene_->Pointer(ScenePointer::Cancel, {}, *renderer_);
             if (GetCapture() == viewport_) ReleaseCapture();
@@ -774,6 +830,7 @@ private:
              pendingSettings_->capacity == room.capacity))) {
             pendingSettings_.reset();
         }
+        if (!room.playing) FinishWheel(false);
         room_.SetState(std::move(room));
         if (entering || returned) {
             scene_ = std::make_unique<LobbyScene>(CurrentCamera());
@@ -899,6 +956,13 @@ private:
         return false;
     }
 
+    bool Apply(const lobby::S2C_Emoji& emoji)
+    {
+        room_.React(emoji);
+        frameDirty_ = true;
+        return true;
+    }
+
     bool Apply(const lobby::S2C_Chat& chat)
     {
         if (room_.Room()) {
@@ -957,6 +1021,7 @@ private:
     bool pendingScene_ = false;
     std::optional<lobby::RoomSettings> pendingSettings_;
     std::optional<std::chrono::steady_clock::time_point> lastFrame_;
+    POINT beforeWheel_{};
     bool frameDirty_ = true;
     std::wstring status_;
 };

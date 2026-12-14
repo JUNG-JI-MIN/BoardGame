@@ -26,6 +26,19 @@ struct SavedOptionsWithChatTime {
     DWORD showChatTimestamps;
 };
 
+struct SavedPreferences {
+    SavedOptionsWithChatTime previous;
+    EmojiSlots emojis;
+};
+
+void RefreshEmojiSelection(HWND dialog, const EmojiSlots& slots)
+{
+    const auto count = std::count_if(slots.begin(), slots.end(), [](auto id) { return id != 0; });
+    SetDlgItemTextW(dialog, IDC_EMOJI_COUNT, (std::to_wstring(count) + L" / 9").c_str());
+    for (int i = 0; i < lobby::EmojiCount; ++i)
+        InvalidateRect(GetDlgItem(dialog, IDC_EMOJI_FIRST + i), nullptr, FALSE);
+}
+
 bool ValidNickname(std::string_view name)
 {
     return !name.empty() && name.size() <= lobby::MaxNameBytes &&
@@ -126,16 +139,25 @@ struct ClientOptions::Audio {
 
 ClientOptions::ClientOptions() : audio_(std::make_unique<Audio>()), nickname_(ToUtf8(L"플레이어"))
 {
-    SavedOptionsWithChatTime saved{};
-    DWORD size = sizeof(saved);
-    if (RegGetValueW(HKEY_CURRENT_USER, SettingsKey, SettingsValue, RRF_RT_REG_BINARY, nullptr, &saved, &size) ==
-        ERROR_SUCCESS && (size == sizeof(saved) || size == sizeof(saved.player))) {
+    SavedPreferences prefs{};
+    auto& saved = prefs.previous;
+    DWORD size = sizeof(prefs);
+    if (RegGetValueW(HKEY_CURRENT_USER, SettingsKey, SettingsValue, RRF_RT_REG_BINARY, nullptr, &prefs, &size) ==
+        ERROR_SUCCESS && (size == sizeof(prefs) || size == sizeof(saved) || size == sizeof(saved.player))) {
         saved.player.nickname[lobby::MaxNameBytes] = L'\0';
         auto name = ToUtf8(saved.player.nickname);
         if (ValidNickname(name)) nickname_ = std::move(name);
         if (saved.player.volume <= 100) volume_ = static_cast<int>(saved.player.volume);
-        if (size == sizeof(saved) && saved.showChatTimestamps <= 1) {
+        if (size >= sizeof(saved) && saved.showChatTimestamps <= 1) {
             showChatTimestamps_ = saved.showChatTimestamps != 0;
+        }
+        if (size == sizeof(prefs)) {
+            emojis_.fill(0);
+            size_t next = 0;
+            for (auto id : prefs.emojis) {
+                if (id && id <= lobby::EmojiCount && std::find(emojis_.begin(), emojis_.end(), id) == emojis_.end())
+                    emojis_[next++] = id;
+            }
         }
     }
     SetVolume(volume_);
@@ -165,6 +187,7 @@ void ClientOptions::PlayClick()
 
 void ClientOptions::ShowSettings(HWND owner)
 {
+    draft_ = emojis_;
     if (DialogBoxParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_CLIENT_SETTINGS), owner, SettingsProc,
                         reinterpret_cast<LPARAM>(this)) != IDOK) {
         SetVolume(volume_);
@@ -191,7 +214,21 @@ INT_PTR CALLBACK ClientOptions::SettingsProc(HWND dialog, UINT message, WPARAM w
         SendDlgItemMessageW(dialog, IDC_VOLUME, TBM_SETRANGE, TRUE, MAKELPARAM(0, 100));
         SendDlgItemMessageW(dialog, IDC_VOLUME, TBM_SETPOS, TRUE, options.volume_);
         SetDlgItemInt(dialog, IDC_VOLUME_VALUE, static_cast<UINT>(options.volume_), FALSE);
+        for (int i = 0; i < lobby::EmojiCount; ++i) {
+            RECT r{12 + (i % 4) * 54, 105 + (i / 4) * 36, 63 + (i % 4) * 54, 139 + (i / 4) * 36};
+            MapDialogRect(dialog, &r);
+            CreateWindowW(L"BUTTON", (L"이모지 " + std::to_wstring(i + 1)).c_str(),
+                          WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
+                          r.left, r.top, r.right - r.left, r.bottom - r.top, dialog,
+                          reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_EMOJI_FIRST + i)), GetModuleHandleW(nullptr), nullptr);
+        }
+        RefreshEmojiSelection(dialog, options.draft_);
         CheckDlgButton(dialog, IDC_CHAT_TIMESTAMPS, options.showChatTimestamps_ ? BST_CHECKED : BST_UNCHECKED);
+        return TRUE;
+    }
+    if (message == WM_DRAWITEM && wParam >= IDC_EMOJI_FIRST && wParam < IDC_EMOJI_FIRST + lobby::EmojiCount) {
+        auto* settings = reinterpret_cast<ClientOptions*>(GetWindowLongPtrW(dialog, DWLP_USER));
+        DrawEmojiButton(*reinterpret_cast<DRAWITEMSTRUCT*>(lParam), settings->draft_);
         return TRUE;
     }
     if (message != WM_HSCROLL && message != WM_COMMAND) {
@@ -210,6 +247,24 @@ INT_PTR CALLBACK ClientOptions::SettingsProc(HWND dialog, UINT message, WPARAM w
         EndDialog(dialog, IDCANCEL);
         return TRUE;
     }
+    auto& slots = options.draft_;
+    const int index = LOWORD(wParam) - IDC_EMOJI_FIRST;
+    if (index >= 0 && index < lobby::EmojiCount && HIWORD(wParam) == BN_CLICKED) {
+        const auto id = static_cast<BYTE>(index + 1);
+        const auto it = std::find(slots.begin(), slots.end(), id);
+        if (it != slots.end()) {
+            std::move(it + 1, slots.end(), it);
+            slots.back() = 0;
+        } else if (auto empty = std::find(slots.begin(), slots.end(), 0); empty != slots.end()) {
+            *empty = id;
+        } else {
+            SetDlgItemTextW(dialog, IDC_DIALOG_STATUS, L"최대 9개입니다. 선택한 이모지를 눌러 해제하세요.");
+            return TRUE;
+        }
+        SetDlgItemTextW(dialog, IDC_DIALOG_STATUS, L"");
+        RefreshEmojiSelection(dialog, slots);
+        return TRUE;
+    }
     if (LOWORD(wParam) != IDOK) return FALSE;
 
     const auto nickname = ReadEdit(dialog, IDC_NICKNAME);
@@ -219,20 +274,23 @@ INT_PTR CALLBACK ClientOptions::SettingsProc(HWND dialog, UINT message, WPARAM w
         SetFocus(GetDlgItem(dialog, IDC_NICKNAME));
         return TRUE;
     }
-    SavedOptionsWithChatTime saved{};
+    SavedPreferences prefs{};
+    auto& saved = prefs.previous;
+    prefs.emojis = slots;
     saved.player.volume = static_cast<DWORD>(SendDlgItemMessageW(dialog, IDC_VOLUME, TBM_GETPOS, 0, 0));
     std::copy(nickname.begin(), nickname.end(), saved.player.nickname);
     saved.showChatTimestamps = IsDlgButtonChecked(dialog, IDC_CHAT_TIMESTAMPS) == BST_CHECKED;
     HKEY key = nullptr;
     auto result = RegCreateKeyExW(HKEY_CURRENT_USER, SettingsKey, 0, nullptr, 0, KEY_SET_VALUE, nullptr, &key, nullptr);
     if (result == ERROR_SUCCESS) {
-        result = RegSetValueExW(key, SettingsValue, 0, REG_BINARY, reinterpret_cast<const BYTE*>(&saved), sizeof(saved));
+        result = RegSetValueExW(key, SettingsValue, 0, REG_BINARY, reinterpret_cast<const BYTE*>(&prefs), sizeof(prefs));
         RegCloseKey(key);
     }
     if (result != ERROR_SUCCESS) {
         SetDlgItemTextW(dialog, IDC_DIALOG_STATUS, L"설정을 저장할 수 없습니다.");
         return TRUE;
     }
+    options.emojis_ = slots;
     options.nickname_ = std::move(utf8);
     options.volume_ = static_cast<int>(saved.player.volume);
     options.showChatTimestamps_ = saved.showChatTimestamps != 0;

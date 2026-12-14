@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ClientNetwork.h"
+#include "Emoji.h"
 
 #include <optional>
 #include <memory>
@@ -17,6 +18,7 @@ public:
 
     const std::string& Nickname() const { return nickname_; }
     bool ShowChatTimestamps() const { return showChatTimestamps_; }
+    const EmojiSlots& Emojis() const { return emojis_; }
     void ShowSettings(HWND owner);
     static std::optional<JoinTarget> ShowJoin(HWND owner, const JoinTarget& previous);
     void PlayClick();
@@ -29,5 +31,7 @@ private:
     std::unique_ptr<Audio> audio_;
     std::string nickname_;
     int volume_ = 70;
+    EmojiSlots emojis_{1,2,3,4,5,6,7,8,9};
+    EmojiSlots draft_{};
     bool showChatTimestamps_ = true;
 };

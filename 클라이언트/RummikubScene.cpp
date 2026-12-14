@@ -934,7 +934,7 @@ bool RummikubScene::Draw(RoomRenderer& renderer, const LobbyView& room) const
     if (fieldOverview_) {
         std::array<bool, lobby::RummikubTileCount> highlighted{};
         for (const auto& draw : recentDraws_) highlighted[draw.tile] = true;
-        return renderer.DrawCanvas([&](ID2D1RenderTarget& canvas, IDWriteFactory& fonts) {
+        return renderer.DrawCanvas(room, [&](ID2D1RenderTarget& canvas, IDWriteFactory& fonts) {
             DrawFieldOverview(canvas, fonts, draft_, rackDraft_, rack_.tiles, highlighted, Participating(), draft_ != state_.table);
         });
     }

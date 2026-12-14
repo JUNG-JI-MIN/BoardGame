@@ -5,11 +5,27 @@
 IDR_ROOM_SHADER RCDATA "Room.hlsl"
 IDR_CHESS_LICENSE RCDATA "../third_party/chess-library/LICENSE"
 IDR_CHESS_MESHES RCDATA "../Models/ChessPieces.mesh"
+IDR_EMOJI_01 RCDATA "../Models/Emojis/emoji_01.png"
+IDR_EMOJI_02 RCDATA "../Models/Emojis/emoji_02.png"
+IDR_EMOJI_03 RCDATA "../Models/Emojis/emoji_03.png"
+IDR_EMOJI_04 RCDATA "../Models/Emojis/emoji_04.png"
+IDR_EMOJI_05 RCDATA "../Models/Emojis/emoji_05.png"
+IDR_EMOJI_06 RCDATA "../Models/Emojis/emoji_06.png"
+IDR_EMOJI_07 RCDATA "../Models/Emojis/emoji_07.png"
+IDR_EMOJI_08 RCDATA "../Models/Emojis/emoji_08.png"
+IDR_EMOJI_09 RCDATA "../Models/Emojis/emoji_09.png"
+IDR_EMOJI_10 RCDATA "../Models/Emojis/emoji_10.png"
+IDR_EMOJI_11 RCDATA "../Models/Emojis/emoji_11.png"
+IDR_EMOJI_12 RCDATA "../Models/Emojis/emoji_12.png"
+IDR_EMOJI_13 RCDATA "../Models/Emojis/emoji_13.png"
+IDR_EMOJI_14 RCDATA "../Models/Emojis/emoji_14.png"
+IDR_EMOJI_15 RCDATA "../Models/Emojis/emoji_15.png"
+IDR_EMOJI_16 RCDATA "../Models/Emojis/emoji_16.png"
 IDR_DEFEAT_BADGE RCDATA "../Models/Emojis/mudo.png"
 IDR_ROOM_SHADOWS RCDATA "../Models/RoomShadows.bin"
 IDR_RUMMIKUB_GLYPHS RCDATA "../Models/RummikubGlyphs.mesh"
 
-IDD_CLIENT_SETTINGS DIALOGEX 0, 0, 235, 140
+IDD_CLIENT_SETTINGS DIALOGEX 0, 0, 235, 316
 STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "설정"
 FONT 9, "맑은 고딕"
@@ -21,9 +37,12 @@ BEGIN
     RTEXT "", IDC_VOLUME_VALUE, 196, 47, 17, 10
     LTEXT "%", -1, 214, 47, 9, 10
     AUTOCHECKBOX "채팅 시간 표시 (분:초)", IDC_CHAT_TIMESTAMPS, 12, 70, 160, 13, WS_TABSTOP
-    LTEXT "", IDC_DIALOG_STATUS, 12, 88, 211, 22
-    DEFPUSHBUTTON "적용", IDOK, 117, 116, 51, 15
-    PUSHBUTTON "취소", IDCANCEL, 172, 116, 51, 15
+    LTEXT "이모지 휠   ·   선택 순서대로 위부터 시계 방향", -1, 12, 91, 177, 11
+    RTEXT "", IDC_EMOJI_COUNT, 190, 91, 33, 11
+    LTEXT "E를 누른 채 방향을 고른 뒤 떼세요. 중앙은 취소입니다.", -1, 12, 252, 215, 12
+    LTEXT "", IDC_DIALOG_STATUS, 12, 268, 211, 21
+    DEFPUSHBUTTON "적용", IDOK, 117, 292, 51, 15
+    PUSHBUTTON "취소", IDCANCEL, 172, 292, 51, 15
 END
 
 IDD_JOIN_ROOM DIALOGEX 0, 0, 235, 112

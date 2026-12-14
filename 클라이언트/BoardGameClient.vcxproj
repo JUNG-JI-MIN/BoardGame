@@ -27,13 +27,14 @@
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
-      <AdditionalDependencies>User32.lib;Gdi32.lib;D3D11.lib;DXGI.lib;D3DCompiler.lib;D2D1.lib;DWrite.lib;Windowscodecs.lib;Ole32.lib;Advapi32.lib;Comctl32.lib;XAudio2.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>User32.lib;Gdi32.lib;Msimg32.lib;D3D11.lib;DXGI.lib;D3DCompiler.lib;D2D1.lib;DWrite.lib;Windowscodecs.lib;Ole32.lib;Advapi32.lib;Comctl32.lib;XAudio2.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Client.cpp" />
     <ClCompile Include="ClientNetwork.cpp" />
     <ClCompile Include="ClientOptions.cpp" />
+    <ClCompile Include="Emoji.cpp" />
     <ClCompile Include="ChessScene.cpp" />
     <ClCompile Include="UnoScene.cpp" />
     <ClCompile Include="HalliGalliScene.cpp" />
@@ -56,6 +57,7 @@
   <ItemGroup>
     <ClInclude Include="ClientNetwork.h" />
     <ClInclude Include="ClientOptions.h" />
+    <ClInclude Include="Emoji.h" />
     <ClInclude Include="ChessScene.h" />
     <ClInclude Include="UnoScene.h" />
     <ClInclude Include="HalliGalliScene.h" />
@@ -86,6 +88,7 @@
     <None Include="..\Models\ChessPieces.blend" />
     <None Include="..\Models\ChessPieces.mesh" />
     <None Include="..\Models\RummikubGlyphs.mesh" />
+    <None Include="..\Models\Emojis\emoji_*.png" />
     <None Include="..\Models\Emojis\mudo.png" />
     <None Include="..\Models\RoomShadows.bin" />
     <None Include="..\Tools\BakeRoomShadows.cpp" />

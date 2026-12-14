@@ -67,7 +67,7 @@ public:
     void Draw(const RoomObject& object);
     bool EndFrame(const LobbyView& lobby, int hiddenSeat, bool showPlayerLinks,
                   std::span<const RoomWorldLabel> labels = {}, std::optional<RoomKeyHint> keyHint = {});
-    bool DrawCanvas(const RoomCanvas& draw);
+    bool DrawCanvas(const LobbyView& lobby, const RoomCanvas& draw);
     RoomCamera Camera() const;
     std::optional<DirectX::XMFLOAT3> PointOnPlane(POINT point, float height) const;
     std::optional<std::size_t> PlayerAt(POINT point) const;

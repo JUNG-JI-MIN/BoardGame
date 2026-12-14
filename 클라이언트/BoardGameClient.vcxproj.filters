@@ -84,6 +84,9 @@
     <ClCompile Include="ClientOptions.cpp">
       <Filter>앱</Filter>
     </ClCompile>
+    <ClCompile Include="Emoji.cpp">
+      <Filter>앱</Filter>
+    </ClCompile>
     <ClCompile Include="Scene.cpp">
       <Filter>씬</Filter>
     </ClCompile>
@@ -144,6 +147,9 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="ClientOptions.h">
+      <Filter>앱</Filter>
+    </ClInclude>
+    <ClInclude Include="Emoji.h">
       <Filter>앱</Filter>
     </ClInclude>
     <ClInclude Include="Scene.h">

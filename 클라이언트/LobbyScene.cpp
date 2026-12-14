@@ -100,7 +100,25 @@ void LobbyView::SetState(lobby::S2C_RoomState room)
         return !room.playing || std::none_of(room.seats.begin(), room.seats.end(),
             [&](const auto& seat) { return seat.id == defeat.player; });
     });
+    std::erase_if(reactions_, [&](const Reaction& reaction) {
+        return !room.playing || std::none_of(room.seats.begin(), room.seats.end(),
+            [&](const auto& seat) { return seat.id == reaction.player; });
+    });
     room_ = std::move(room);
+}
+
+void LobbyView::React(lobby::S2C_Emoji emoji)
+{
+    if (!room_ || !room_->playing || std::none_of(room_->seats.begin(), room_->seats.end(),
+        [&](const auto& seat) { return seat.id == emoji.sender; })) return;
+    const Reaction next{emoji.sender, emoji.id, Clock::now()};
+    for (auto& reaction : reactions_) {
+        if (reaction.player == emoji.sender) {
+            reaction = next;
+            return;
+        }
+    }
+    reactions_.push_back(next);
 }
 
 void LobbyView::AddChat(const lobby::S2C_Chat& chat)
@@ -149,7 +167,10 @@ bool LobbyView::DefeatFading(Clock::time_point now) const
 
 bool LobbyView::ExpireOverlays(Clock::time_point now)
 {
-    const auto expired = std::erase_if(bubbles_, [now](const Bubble& bubble) { return bubble.expires <= now; });
+    const auto removed = std::erase_if(reactions_, [now](const Reaction& reaction) {
+        return now - reaction.started >= std::chrono::seconds(2);
+    });
+    const auto expired = removed + std::erase_if(bubbles_, [now](const Bubble& bubble) { return bubble.expires <= now; });
     return std::erase_if(defeats_, [now](const Defeat& entry) { return entry.ends <= now; }) + expired != 0;
 }
 
@@ -167,6 +188,8 @@ std::optional<LobbyView::Clock::time_point> LobbyView::NextOverlayChange(Clock::
 void LobbyView::Reset()
 {
     room_.reset();
+    reactions_.clear();
+    wheel = {};
     bubbles_.clear();
     defeats_.clear();
 }

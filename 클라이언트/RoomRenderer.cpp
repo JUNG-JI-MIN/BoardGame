@@ -81,7 +81,7 @@ public:
     void Draw(const RoomObject& object);
     bool EndFrame(const LobbyView& lobby, int hiddenSeat, bool showPlayerLinks,
                   std::span<const RoomWorldLabel> labels, std::optional<RoomKeyHint> keyHint);
-    bool DrawCanvas(const RoomCanvas& draw);
+    bool DrawCanvas(const LobbyView& lobby, const RoomCanvas& draw);
     RoomCamera Camera() const { return camera_; }
     std::optional<XMFLOAT3> PointOnPlane(POINT point, float height) const;
     std::optional<std::size_t> PlayerAt(POINT point) const;
@@ -111,6 +111,9 @@ private:
     void DrawPlayerLinks(const LobbyView& lobby);
     void DrawLabel(std::wstring_view text, D2D1_RECT_F bounds, bool bubble);
     void LoadDefeatBadge();
+    void DrawEmojis(const LobbyView& lobby);
+    void DrawEmoji(int id, float x, float y, float half, float opacity);
+    std::array<ComPtr<ID2D1Bitmap>, lobby::EmojiCount> emojiImages_;
     void DrawDefeatBadge(std::size_t index, CXMMATRIX viewProjection, float opacity);
 
     ComPtr<ID3D11Device> device_;
@@ -410,52 +413,20 @@ void RoomRenderer::Resources::CreateTextTarget()
     Check(textTarget_->CreateSolidColorBrush(D2D1::ColorF(0.10f, 0.095f, 0.093f, 0.89f),
          labelBrush_.ReleaseAndGetAddressOf()), "Create label background brush");
     const auto bitmap = D2D1::BitmapProperties(D2D1::PixelFormat(BackFormat, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96);
+    for (int id = 1; id <= lobby::EmojiCount; ++id) {
+        const auto& png = EmojiPixels(id);
+        Check(textTarget_->CreateBitmap(D2D1::SizeU(png.width, png.height), png.bytes.data(), png.width * 4,
+              &bitmap, emojiImages_[id - 1].ReleaseAndGetAddressOf()), "Create emoji bitmap");
+    }
     Check(textTarget_->CreateBitmap(defeatBadgeSize_, defeatBadgePixels_.data(), defeatBadgeSize_.width * 4,
                                     &bitmap, defeatBadge_.ReleaseAndGetAddressOf()), "Create defeat billboard bitmap");
 }
 
 void RoomRenderer::Resources::LoadDefeatBadge()
 {
-    struct ComApartment {
-        HRESULT result = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-        ~ComApartment() { if (SUCCEEDED(result)) CoUninitialize(); }
-    } apartment;
-    if (apartment.result != RPC_E_CHANGED_MODE) {
-        Check(apartment.result, "Initialize defeat billboard image decoder");
-    }
-    const auto module = GetModuleHandleW(nullptr);
-    const auto resource = FindResourceW(module, MAKEINTRESOURCEW(IDR_DEFEAT_BADGE), RT_RCDATA);
-    const auto data = resource ? LoadResource(module, resource) : nullptr;
-    auto* bytes = data ? static_cast<BYTE*>(LockResource(data)) : nullptr;
-    if (!bytes) {
-        throw std::runtime_error("Missing defeat billboard image");
-    }
-
-    ComPtr<IWICImagingFactory> factory;
-    Check(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
-                           IID_PPV_ARGS(factory.GetAddressOf())), "Create image decoder");
-    ComPtr<IWICStream> stream;
-    Check(factory->CreateStream(stream.GetAddressOf()), "Create defeat image stream");
-    Check(stream->InitializeFromMemory(bytes, SizeofResource(module, resource)), "Read defeat image from resources");
-    ComPtr<IWICBitmapDecoder> decoder;
-    Check(factory->CreateDecoderFromStream(stream.Get(), nullptr, WICDecodeMetadataCacheOnLoad,
-                                           decoder.GetAddressOf()), "Decode defeat image");
-    ComPtr<IWICBitmapFrameDecode> frame;
-    Check(decoder->GetFrame(0, frame.GetAddressOf()), "Read defeat image frame");
-    ComPtr<IWICFormatConverter> converter;
-    Check(factory->CreateFormatConverter(converter.GetAddressOf()), "Create defeat image converter");
-    Check(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone,
-                                nullptr, 0, WICBitmapPaletteTypeCustom), "Convert defeat image with alpha");
-    Check(converter->GetSize(&defeatBadgeSize_.width, &defeatBadgeSize_.height), "Read defeat image dimensions");
-    constexpr UINT maxDimension = D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION;
-    if (defeatBadgeSize_.width == 0 || defeatBadgeSize_.height == 0 ||
-        defeatBadgeSize_.width > maxDimension || defeatBadgeSize_.height > maxDimension) {
-        throw std::runtime_error("Invalid defeat billboard dimensions");
-    }
-    const UINT pitch = defeatBadgeSize_.width * 4;
-    const UINT size = pitch * defeatBadgeSize_.height;
-    defeatBadgePixels_.resize(size);
-    Check(converter->CopyPixels(nullptr, pitch, size, defeatBadgePixels_.data()), "Read defeat billboard pixels");
+    auto png = LoadEmbeddedPng(IDR_DEFEAT_BADGE);
+    defeatBadgeSize_ = D2D1::SizeU(png.width, png.height);
+    defeatBadgePixels_ = std::move(png.bytes);
 }
 
 void RoomRenderer::Resources::CreateTargets()
@@ -481,6 +452,7 @@ void RoomRenderer::Resources::Resize(UINT width, UINT height)
         return;
     }
     context_->ClearState();
+    emojiImages_ = {};
     defeatBadge_.Reset();
     labelBrush_.Reset();
     textBrush_.Reset();
@@ -671,6 +643,93 @@ void RoomRenderer::Resources::DrawKeyHint(const RoomKeyHint& hint)
                           textBrush_.Get(), options);
 }
 
+static std::pair<float, float> ReactionAnimation(const LobbyView::Reaction& reaction)
+{
+    const float t = std::chrono::duration<float>(LobbyView::Clock::now() - reaction.started).count();
+    const float alpha = std::clamp((2.f - t) * 4, 0.f, 1.f);
+    const float spring = 1 - std::exp(-10.f * t) * std::cos(22.f * t);
+    return {spring * alpha, alpha};
+}
+
+void RoomRenderer::Resources::DrawEmoji(int id, float x, float y, float half, float opacity)
+{
+    if (half <= 0) return;
+    textTarget_->DrawBitmap(emojiImages_[id - 1].Get(), D2D1::RectF(x - half, y - half, x + half, y + half), opacity);
+}
+
+void RoomRenderer::Resources::DrawEmojis(const LobbyView& lobby)
+{
+    const auto* room = lobby.Room();
+    if (!room || !room->playing) return;
+    const float w = static_cast<float>(width_), h = static_cast<float>(height_);
+    auto& canvas = *textTarget_.Get();
+    auto* brush = labelBrush_.Get();
+    const auto circle = [&](float x, float y, float r, UINT32 color, float opacity) {
+        brush->SetColor(D2D1::ColorF(color, opacity));
+        canvas.FillEllipse(D2D1::Ellipse({x, y}, r, r), brush);
+    };
+    const auto text = [&](const std::wstring& value, float x, float y, UINT32 color, float opacity) {
+        textBrush_->SetColor(D2D1::ColorF(color, opacity));
+        canvas.DrawText(value.data(), static_cast<UINT32>(value.size()), textFormat_.Get(),
+                        D2D1::RectF(x - 34, y - 12, x + 34, y + 12), textBrush_.Get());
+    };
+
+    const float step = std::min(78.f, (h - 76.f) / lobby::MaxRoomSeats);
+    float y = 54 + step / 2;
+    for (const auto& reaction : lobby.Reactions()) {
+        const auto seat = std::find_if(room->seats.begin(), room->seats.end(),
+                                       [&](const auto& s) { return s.id == reaction.player; }) - room->seats.begin();
+        const auto [scale, alpha] = ReactionAnimation(reaction);
+        const float r = step * .38f * scale;
+        if (r <= .1f) continue;
+        const float x = 14 + step * .40f;
+        brush->SetColor(D2D1::ColorF(0x171922, .82f * alpha));
+        canvas.FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x - r, y - r, x + 3.1f*r, y + r), r, r), brush);
+        // Match the block head, hair and jacket in AddChair. Seats can share a skin.
+        const auto block = [&](float left, float top, float right, float bottom, UINT32 color) {
+            brush->SetColor(D2D1::ColorF(color, alpha));
+            canvas.FillRectangle(D2D1::RectF(x + r*left, y + r*top, x + r*right, y + r*bottom), brush);
+        };
+        circle(x, y, .83f*r, seat == 0 ? 0x278779 : 0x95416A, alpha);
+        block(-.52f, -.47f, .52f, .49f, seat == 0 ? 0xF0B08C : 0xC88763);
+        block(-.56f, -.61f, .56f, -.31f, 0x28232D);
+        if (seat == 1) block(.05f, -.79f, .43f, -.48f, 0x28232D);
+        for (float eye : {-.22f, .22f}) block(eye - .06f, -.10f, eye + .06f, .07f, 0x28232D);
+        circle(x + .56f*r, y + .53f*r, .38f*r, 0x10141A, alpha);
+        text(std::to_wstring(seat + 1), x + .56f*r, y + .53f*r, 0xFFF3D3, alpha);
+        DrawEmoji(reaction.id, x + 2*r, y, r, alpha);
+        y += step;
+    }
+
+    const auto& wheel = lobby.wheel;
+    if (!wheel.active || !wheel.Count()) return;
+    const float cx = w/2, cy = h/2;
+    const float t = std::chrono::duration<float>(EmojiWheel::Clock::now() - wheel.opened).count();
+    const float progress = std::clamp(t / .19f, 0.f, 1.f);
+    const float u = progress - 1;
+    const float radius = EmojiWheel::Radius(w, h) * (1 + 2.4f*u*u*u + 1.4f*u*u);
+    if (radius < 1) return;
+    circle(cx, cy, radius * 1.37f, 0x10141E, .80f * progress);
+    brush->SetColor(D2D1::ColorF(0xF5DCAC, .45f * progress));
+    canvas.DrawEllipse(D2D1::Ellipse({cx, cy}, radius * 1.37f, radius * 1.37f), brush, 1.5f);
+    const int count = wheel.Count();
+    for (int i = 0; i < count; ++i) {
+        const float angle = XM_2PI * i / count;
+        const float x = cx + radius * std::sin(angle), py = cy - radius * std::cos(angle);
+        const bool hot = i == wheel.selected;
+        const float r = radius * (hot ? .35f : .30f);
+        if (hot) {
+            brush->SetColor(D2D1::ColorF(0xFFD17A, progress));
+            canvas.DrawLine({cx, cy}, {x, py}, brush, 3);
+        }
+        circle(x, py, r, hot ? 0xFFCC71 : 0x535768, progress);
+        circle(x, py, r * .94f, hot ? 0x664528 : 0x272B38, progress);
+        DrawEmoji(wheel.slots[i], x, py, r * .89f, progress);
+    }
+    circle(cx, cy, radius * .30f, 0x292D37, progress);
+    text(wheel.selected < 0 ? L"취소" : L"E 떼기", cx, cy, 0xFFE1A2, progress);
+}
+
 void RoomRenderer::Resources::DrawOverlay(const LobbyView& lobby, CXMMATRIX viewProjection, int hiddenSeat,
                                           bool showPlayerLinks, std::span<const RoomWorldLabel> labels,
                                           std::optional<RoomKeyHint> keyHint)
@@ -709,6 +768,12 @@ void RoomRenderer::Resources::DrawOverlay(const LobbyView& lobby, CXMMATRIX view
                 top -= 29;
             }
         }
+        for (const auto& reaction : lobby.Reactions()) {
+            if (reaction.player != seat.id) continue;
+            const auto [scale, opacity] = ReactionAnimation(reaction);
+            const float half = std::clamp(100.f / clip.w, 24.f, 48.f);
+            DrawEmoji(reaction.id, x, std::max(half, top - half), half * scale, opacity);
+        }
     }
     for (const auto& label : labels) {
         XMFLOAT4 clip;
@@ -725,6 +790,7 @@ void RoomRenderer::Resources::DrawOverlay(const LobbyView& lobby, CXMMATRIX view
         DrawPlayerLinks(lobby);
     }
     if (keyHint) DrawKeyHint(*keyHint);
+    DrawEmojis(lobby);
     const HRESULT result = textTarget_->EndDraw();
     if (result == D2DERR_RECREATE_TARGET) {
         CreateTextTarget();
@@ -816,12 +882,13 @@ bool RoomRenderer::Resources::EndFrame(const LobbyView& lobby, int hiddenSeat, b
     return result != DXGI_STATUS_OCCLUDED;
 }
 
-bool RoomRenderer::Resources::DrawCanvas(const RoomCanvas& draw)
+bool RoomRenderer::Resources::DrawCanvas(const LobbyView& lobby, const RoomCanvas& draw)
 {
     hasFrame_ = false;
     context_->OMSetRenderTargets(0, nullptr, nullptr);
     textTarget_->BeginDraw();
     draw(*textTarget_.Get(), *writeFactory_.Get());
+    DrawEmojis(lobby);
     const HRESULT composite = textTarget_->EndDraw();
     if (composite == D2DERR_RECREATE_TARGET) {
         CreateTextTarget();
@@ -938,7 +1005,7 @@ bool RoomRenderer::EndFrame(const LobbyView& lobby, int hiddenSeat, bool showPla
     return resources_->EndFrame(lobby, hiddenSeat, showPlayerLinks, labels, keyHint);
 }
 
-bool RoomRenderer::DrawCanvas(const RoomCanvas& draw) { return resources_->DrawCanvas(draw); }
+bool RoomRenderer::DrawCanvas(const LobbyView& lobby, const RoomCanvas& draw) { return resources_->DrawCanvas(lobby, draw); }
 
 RoomCamera RoomRenderer::Camera() const { return resources_->Camera(); }
 std::optional<XMFLOAT3> RoomRenderer::PointOnPlane(POINT point, float height) const { return resources_->PointOnPlane(point, height); }
