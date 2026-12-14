@@ -5,7 +5,7 @@
 IDR_ROOM_SHADER RCDATA "Room.hlsl"
 IDR_CHESS_LICENSE RCDATA "../third_party/chess-library/LICENSE"
 IDR_CHESS_MESHES RCDATA "../Models/ChessPieces.mesh"
-IDR_DEFEAT_BADGE RCDATA "../Models/images.png"
+IDR_DEFEAT_BADGE RCDATA "../Models/Emojis/mudo.png"
 IDR_ROOM_SHADOWS RCDATA "../Models/RoomShadows.bin"
 IDR_RUMMIKUB_GLYPHS RCDATA "../Models/RummikubGlyphs.mesh"
 

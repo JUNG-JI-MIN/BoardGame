@@ -231,7 +231,7 @@
     <None Include="..\Models\ChessPieces.mesh">
       <Filter>리소스\모델</Filter>
     </None>
-    <None Include="..\Models\images.png">
+    <None Include="..\Models\Emojis\mudo.png">
       <Filter>리소스\이미지</Filter>
     </None>
     <None Include="..\Models\RoomShadows.bin">

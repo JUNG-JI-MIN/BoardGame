@@ -86,7 +86,7 @@
     <None Include="..\Models\ChessPieces.blend" />
     <None Include="..\Models\ChessPieces.mesh" />
     <None Include="..\Models\RummikubGlyphs.mesh" />
-    <None Include="..\Models\images.png" />
+    <None Include="..\Models\Emojis\mudo.png" />
     <None Include="..\Models\RoomShadows.bin" />
     <None Include="..\Tools\BakeRoomShadows.cpp" />
   </ItemGroup>
