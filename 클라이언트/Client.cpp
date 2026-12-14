@@ -153,6 +153,21 @@ public:
 
     bool HandleKeyboard(const MSG& message)
     {
+        if (room_.settings.open) {
+            if (message.message != WM_KEYDOWN) return false;
+            if (room_.settings.Captured() && message.wParam == VK_ESCAPE) {
+                room_.settings.CancelDrag();
+                if (GetCapture() == viewport_) ReleaseCapture();
+                frameDirty_ = true;
+                return true;
+            }
+            if (message.wParam == VK_ESCAPE || message.wParam == VK_RETURN) {
+                if (!(message.lParam & (1L << 30)))
+                    SettingsAction(room_.settings.Back(message.wParam == VK_RETURN));
+                return true;
+            }
+            return message.hwnd != nickname_;
+        }
         if (room_.wheel.active) {
             if (message.message == WM_KEYUP && message.wParam == 'E') {
                 FinishWheel(message.hwnd == viewport_);
@@ -172,17 +187,18 @@ public:
         const auto* state = room_.Room();
         const bool repeat = (message.lParam & (1L << 30)) != 0;
         if (message.hwnd != viewport_ || !state || !state->playing || busy_ || pendingScene_ || repeat) return false;
-        if (message.wParam == 'E' && !scene_->CapturesPointer() && options_.Emojis().front()) {
+        const auto& slots = options_.Emojis();
+        if (message.wParam == 'E' && !scene_->CapturesPointer() &&
+            std::any_of(slots.begin(), slots.end(), [](auto id) { return id != 0; })) {
             RECT area{};
+            POINT cursor{};
             GetClientRect(viewport_, &area);
-            POINT center{area.right / 2, area.bottom / 2};
-            ClientToScreen(viewport_, &center);
-            GetCursorPos(&beforeWheel_);
+            if (!GetCursorPos(&cursor) || !ScreenToClient(viewport_, &cursor) || !PtInRect(&area, cursor)) return true;
             SetCapture(viewport_);
-            if (GetCapture() == viewport_ && SetCursorPos(center.x, center.y)) {
-                room_.wheel = {options_.Emojis(), EmojiWheel::Clock::now(), -1, true};
+            if (GetCapture() == viewport_) {
+                room_.wheel.Open(cursor, static_cast<float>(area.right), static_cast<float>(area.bottom), slots);
                 frameDirty_ = true;
-            } else if (GetCapture() == viewport_) ReleaseCapture();
+            }
             return true;
         }
         const auto overview = scene_->FieldOverview();
@@ -238,6 +254,7 @@ private:
             return 0;
         }
         case WM_SIZE:
+            FinishWheel(false);
             frameDirty_ = true;
             if (wParam != SIZE_MINIMIZED) {
                 LayoutControls();
@@ -246,7 +263,7 @@ private:
             return 0;
         case WM_SETFOCUS: {
             const auto* state = room_.Room();
-            const HWND target = state && state->playing ? viewport_ : Control(state ? ChatInput : CreateRoom);
+            const HWND target = room_.settings.open || (state && state->playing) ? viewport_ : Control(state ? ChatInput : CreateRoom);
             if (target && !busy_) SetFocus(target);
             return 0;
         }
@@ -257,7 +274,7 @@ private:
             return 0;
         case ClientNetwork::MessageReady:
             HandleNetwork();
-            if (GetCapture() == viewport_ && !room_.wheel.active && !scene_->CapturesPointer()) ReleaseCapture();
+            if (GetCapture() == viewport_ && !room_.settings.Captured() && !room_.wheel.active && !scene_->CapturesPointer()) ReleaseCapture();
             frameDirty_ = true;
             return 0;
         case ViewportPaint:
@@ -373,6 +390,10 @@ private:
         fieldBrush_ = CreateSolidBrush(RGB(48, 42, 38));
         viewport_ = CreateWindowExW(0, ViewportClass, L"", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
             0, 0, 1, 1, window_, nullptr, GetModuleHandleW(nullptr), nullptr);
+        nickname_ = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_CLIPSIBLINGS | ES_AUTOHSCROLL,
+            0, 0, 1, 1, window_, nullptr, GetModuleHandleW(nullptr), nullptr);
+        SendMessageW(nickname_, WM_SETFONT, reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)), TRUE);
+        SendMessageW(nickname_, EM_SETLIMITTEXT, lobby::MaxNameBytes, 0);
         AddControl(CreateRoom, L"BUTTON", L"새 게임", BS_OWNERDRAW);
         AddControl(JoinRoom, L"BUTTON", L"참가하기", BS_OWNERDRAW);
         AddControl(Settings, L"BUTTON", L"설정", BS_OWNERDRAW);
@@ -392,7 +413,7 @@ private:
         AddControl(PromoteBishop, L"BUTTON", L"비숍", BS_OWNERDRAW);
         AddControl(PromoteKnight, L"BUTTON", L"나이트", BS_OWNERDRAW);
         AddControl(FieldOverview, L"BUTTON", L"필드 전체 보기", BS_OWNERDRAW);
-        if (!viewport_ || !menuStatus_ || !fieldBrush_ ||
+        if (!viewport_ || !nickname_ || !menuStatus_ || !fieldBrush_ ||
             !std::all_of(controls_.begin(), controls_.end(), [](HWND control) { return control; })) {
             return false;
         }
@@ -426,9 +447,13 @@ private:
         RECT area{};
         GetClientRect(window_, &area);
         const bool inRoom = room_.Room() != nullptr;
-        const LONG split = inRoom ? LobbyView::Split(area) : area.right;
+        auto& panel = room_.settings;
+        panel.center = {area.right / 2, area.bottom / 2};
+        const LONG split = inRoom && !panel.open ? LobbyView::Split(area) : area.right;
         SetWindowPos(viewport_, HWND_BOTTOM, 0, 0, split, area.bottom, SWP_NOACTIVATE);
-        if (!inRoom) {
+        if (panel.open) {
+            PositionNickname();
+        } else if (!inRoom) {
             const LONG menuLeft = area.right * 8 / 100;
             const LONG menuWidth = std::clamp(area.right / 5, 180L, 252L);
             const LONG height = std::clamp(area.bottom * 8 / 100, 38L, 54L);
@@ -467,8 +492,20 @@ private:
         }
     }
 
+    void PositionNickname()
+    {
+        const auto& panel = room_.settings;
+        SetWindowPos(nickname_, HWND_TOP, panel.center.x - 64, panel.center.y - 105, 242, 19,
+                     SWP_NOACTIVATE | (panel.open && !panel.editing ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
+    }
+
     void UpdateControls() const
     {
+        if (room_.settings.open) {
+            for (auto control : controls_) ShowWindow(control, SW_HIDE);
+            ShowWindow(menuStatus_, SW_HIDE);
+            return;
+        }
         const bool inRoom = room_.Room() != nullptr;
         for (int index = CreateRoom; index <= LeaveRoom; ++index) {
             const auto control = Control(static_cast<ControlId>(index));
@@ -504,7 +541,7 @@ private:
     {
         status_ = std::move(text);
         SetWindowTextW(menuStatus_, status_.c_str());
-        ShowWindow(menuStatus_, !room_.Room() && !status_.empty() ? SW_SHOWNA : SW_HIDE);
+        ShowWindow(menuStatus_, !room_.settings.open && !room_.Room() && !status_.empty() ? SW_SHOWNA : SW_HIDE);
         InvalidateRect(window_, nullptr, FALSE);
     }
 
@@ -555,6 +592,7 @@ private:
             return;
         }
         FinishWheel(false);
+        if (room_.settings.open) SettingsAction(SettingsPanel::Action::Cancel);
         room_.Reset();
         scene_ = std::make_unique<MainMenuScene>();
         busy_ = false;
@@ -604,8 +642,40 @@ private:
         }
     }
 
+    void SettingsAction(SettingsPanel::Action action)
+    {
+        using Action = SettingsPanel::Action;
+        auto& panel = room_.settings;
+        frameDirty_ = true;
+        if (action == Action::None) return;
+        if (GetCapture() == viewport_) ReleaseCapture();
+        if (action == Action::Page) {
+            PositionNickname();
+            options_.PlayClick();
+            return;
+        }
+        if (action == Action::Apply) {
+            const bool previous = options_.ShowChatTimestamps();
+            panel.error = options_.Save(GetInput(nickname_), panel.volume, panel.timestamps, panel.slots);
+            if (!panel.error.empty()) {
+                SetFocus(nickname_);
+                return;
+            }
+            if (room_.Room() && previous != options_.ShowChatTimestamps()) RefreshChatHistory();
+        } else {
+            options_.SetVolume(options_.Volume());
+        }
+        panel = {};
+        PositionNickname();
+        UpdateControls();
+        LayoutControls();
+        SetFocus(room_.Room() ? viewport_ : Control(CreateRoom));
+        InvalidateRect(window_, nullptr, FALSE);
+    }
+
     void HandleButton(int id)
     {
+        if (room_.settings.open) return;
         if (id != Exit) options_.PlayClick();
         if (!busy_ && id >= PromoteQueen && id <= PromoteKnight) {
             constexpr std::string_view choices = "qrbn";
@@ -636,11 +706,18 @@ private:
             }
             break;
         case Settings:
-            if (!busy_) {
-                const bool showTime = options_.ShowChatTimestamps();
-                options_.ShowSettings(window_);
-                if (room_.Room() && options_.ShowChatTimestamps() != showTime) RefreshChatHistory();
-                if (room_.Room() && room_.Room()->playing) SetFocus(viewport_);
+            if (!busy_ && renderer_) {
+                auto& panel = room_.settings;
+                panel = {};
+                panel.open = true;
+                panel.slots = options_.Emojis();
+                panel.volume = options_.Volume();
+                panel.timestamps = options_.ShowChatTimestamps();
+                SetWindowTextW(nickname_, ToWide(options_.Nickname()).c_str());
+                SetFocus(viewport_);
+                UpdateControls();
+                LayoutControls();
+                frameDirty_ = true;
             }
             break;
         case Exit: DestroyWindow(window_); break;
@@ -651,7 +728,7 @@ private:
             if (!busy_ && scene_->FieldOverview().has_value()) {
                 scene_->ToggleFieldOverview();
                 SetFocus(viewport_);
-                if (GetCapture() == viewport_ && !room_.wheel.active && !scene_->CapturesPointer()) ReleaseCapture();
+                if (GetCapture() == viewport_ && !room_.settings.Captured() && !room_.wheel.active && !scene_->CapturesPointer()) ReleaseCapture();
                 frameDirty_ = true;
                 UpdateControls();
                 InvalidateRect(window_, nullptr, FALSE);
@@ -698,12 +775,7 @@ private:
     void UpdateWheel()
     {
         POINT p{};
-        RECT area{};
-        GetCursorPos(&p);
-        ScreenToClient(viewport_, &p);
-        GetClientRect(viewport_, &area);
-        const float width = static_cast<float>(area.right), height = static_cast<float>(area.bottom);
-        room_.wheel.Point(p.x - width / 2, p.y - height / 2, EmojiWheel::Radius(width, height));
+        if (GetCursorPos(&p) && ScreenToClient(viewport_, &p)) room_.wheel.Point(p);
     }
 
     void FinishWheel(bool send)
@@ -713,7 +785,6 @@ private:
         UpdateWheel();
         wheel.active = false;
         if (GetCapture() == viewport_) ReleaseCapture();
-        if (GetFocus() == viewport_) SetCursorPos(beforeWheel_.x, beforeWheel_.y);
         frameDirty_ = true;
         if (send && wheel.selected >= 0 && !busy_ && room_.Room() && room_.Room()->playing &&
             !network_.Send(lobby::C2S_Emoji{wheel.slots[wheel.selected]}))
@@ -724,6 +795,19 @@ private:
     {
         const auto* state = room_.Room();
         if (!renderer_) return;
+        auto& panel = room_.settings;
+        if (panel.open) {
+            if (message == WM_LBUTTONDOWN) SetFocus(viewport_);
+            const int volume = panel.volume;
+            const bool sliding = panel.sliding;
+            const auto action = panel.Input(message, {GET_X_LPARAM(coords), GET_Y_LPARAM(coords)});
+            if (panel.volume != volume) options_.SetVolume(panel.volume);
+            if (sliding && message == WM_LBUTTONUP) options_.PlayClick();
+            if (panel.Captured() && GetCapture() != viewport_) SetCapture(viewport_);
+            if (!panel.Captured() && GetCapture() == viewport_) ReleaseCapture();
+            SettingsAction(action);
+            return;
+        }
         if (room_.wheel.active) {
             if (message == WM_KILLFOCUS || message == WM_CANCELMODE || message == WM_CAPTURECHANGED)
                 FinishWheel(false);
@@ -1021,7 +1105,7 @@ private:
     bool pendingScene_ = false;
     std::optional<lobby::RoomSettings> pendingSettings_;
     std::optional<std::chrono::steady_clock::time_point> lastFrame_;
-    POINT beforeWheel_{};
+    HWND nickname_ = nullptr;
     bool frameDirty_ = true;
     std::wstring status_;
 };

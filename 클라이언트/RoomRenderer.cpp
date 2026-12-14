@@ -112,6 +112,8 @@ private:
     void DrawLabel(std::wstring_view text, D2D1_RECT_F bounds, bool bubble);
     void LoadDefeatBadge();
     void DrawEmojis(const LobbyView& lobby);
+    void DrawSettings(const SettingsPanel& settings);
+    ComPtr<IDWriteTextFormat> settingsTitle_;
     void DrawEmoji(int id, float x, float y, float half, float opacity);
     std::array<ComPtr<ID2D1Bitmap>, lobby::EmojiCount> emojiImages_;
     void DrawDefeatBadge(std::size_t index, CXMMATRIX viewProjection, float opacity);
@@ -396,6 +398,11 @@ void RoomRenderer::Resources::CreateText()
     Check(writeFactory_->CreateTextFormat(L"Segoe UI Emoji", nullptr, DWRITE_FONT_WEIGHT_NORMAL,
         DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 29, L"ko-KR", iconFormat_.GetAddressOf()),
         "Create key hint icon font");
+    Check(writeFactory_->CreateTextFormat(L"맑은 고딕", nullptr, DWRITE_FONT_WEIGHT_BOLD,
+        DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 23, L"ko-KR", settingsTitle_.GetAddressOf()),
+        "Create settings font");
+    settingsTitle_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+    settingsTitle_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     Check(iconFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER), "Align key hint icon");
     Check(iconFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER), "Align key hint icon vertically");
 }
@@ -661,7 +668,7 @@ void RoomRenderer::Resources::DrawEmojis(const LobbyView& lobby)
 {
     const auto* room = lobby.Room();
     if (!room || !room->playing) return;
-    const float w = static_cast<float>(width_), h = static_cast<float>(height_);
+    const float h = static_cast<float>(height_);
     auto& canvas = *textTarget_.Get();
     auto* brush = labelBrush_.Get();
     const auto circle = [&](float x, float y, float r, UINT32 color, float opacity) {
@@ -702,32 +709,46 @@ void RoomRenderer::Resources::DrawEmojis(const LobbyView& lobby)
     }
 
     const auto& wheel = lobby.wheel;
-    if (!wheel.active || !wheel.Count()) return;
-    const float cx = w/2, cy = h/2;
+    if (!wheel.active) return;
+    const float cx = static_cast<float>(wheel.origin.x), cy = static_cast<float>(wheel.origin.y);
     const float t = std::chrono::duration<float>(EmojiWheel::Clock::now() - wheel.opened).count();
     const float progress = std::clamp(t / .19f, 0.f, 1.f);
     const float u = progress - 1;
-    const float radius = EmojiWheel::Radius(w, h) * (1 + 2.4f*u*u*u + 1.4f*u*u);
+    const float radius = wheel.radius * (1 + 2.4f*u*u*u + 1.4f*u*u);
     if (radius < 1) return;
-    circle(cx, cy, radius * 1.37f, 0x10141E, .80f * progress);
-    brush->SetColor(D2D1::ColorF(0xF5DCAC, .45f * progress));
-    canvas.DrawEllipse(D2D1::Ellipse({cx, cy}, radius * 1.37f, radius * 1.37f), brush, 1.5f);
-    const int count = wheel.Count();
+    if (wheel.step > .5f) {
+        circle(cx, cy, radius * 1.37f, 0x10141E, .80f * progress);
+        brush->SetColor(D2D1::ColorF(0xF5DCAC, .45f * progress));
+        canvas.DrawEllipse(D2D1::Ellipse({cx, cy}, radius * 1.37f, radius * 1.37f), brush, 1.5f);
+    }
+    const int count = static_cast<int>(wheel.slots.size());
     for (int i = 0; i < count; ++i) {
-        const float angle = XM_2PI * i / count;
+        const float angle = wheel.Angle(i);
         const float x = cx + radius * std::sin(angle), py = cy - radius * std::cos(angle);
         const bool hot = i == wheel.selected;
-        const float r = radius * (hot ? .35f : .30f);
+        const float r = radius * std::min(.30f, wheel.step * .45f) * (hot ? 1.14f : 1.f);
         if (hot) {
             brush->SetColor(D2D1::ColorF(0xFFD17A, progress));
             canvas.DrawLine({cx, cy}, {x, py}, brush, 3);
         }
         circle(x, py, r, hot ? 0xFFCC71 : 0x535768, progress);
         circle(x, py, r * .94f, hot ? 0x664528 : 0x272B38, progress);
-        DrawEmoji(wheel.slots[i], x, py, r * .89f, progress);
+        if (wheel.slots[i]) DrawEmoji(wheel.slots[i], x, py, r * .89f, progress);
     }
     circle(cx, cy, radius * .30f, 0x292D37, progress);
-    text(wheel.selected < 0 ? L"취소" : L"E 떼기", cx, cy, 0xFFE1A2, progress);
+    circle(cx, cy, radius * .045f, 0xFFE1A2, progress);
+}
+
+void RoomRenderer::Resources::DrawSettings(const SettingsPanel& settings)
+{
+    if (!settings.open) return;
+    context_->OMSetRenderTargets(0, nullptr, nullptr);
+    textTarget_->BeginDraw();
+    settings.Draw(*textTarget_.Get(), labelBrush_.Get(), textFormat_.Get(), settingsTitle_.Get(),
+        [this](int id, float x, float y, float half, float opacity) { DrawEmoji(id, x, y, half, opacity); });
+    const auto result = textTarget_->EndDraw();
+    if (result == D2DERR_RECREATE_TARGET) CreateTextTarget();
+    else Check(result, "Draw settings panel");
 }
 
 void RoomRenderer::Resources::DrawOverlay(const LobbyView& lobby, CXMMATRIX viewProjection, int hiddenSeat,
@@ -876,6 +897,7 @@ bool RoomRenderer::Resources::EndFrame(const LobbyView& lobby, int hiddenSeat, b
                                        std::span<const RoomWorldLabel> labels, std::optional<RoomKeyHint> keyHint)
 {
     DrawOverlay(lobby, XMLoadFloat4x4(&viewProjection_), hiddenSeat, showPlayerLinks, labels, keyHint);
+    DrawSettings(lobby.settings);
     const auto result = swapChain_->Present(1, 0);
     Check(result, "Present room frame");
     hasFrame_ = true;
@@ -895,6 +917,7 @@ bool RoomRenderer::Resources::DrawCanvas(const LobbyView& lobby, const RoomCanva
         return false;
     }
     Check(composite, "Draw room canvas");
+    DrawSettings(lobby.settings);
     const auto result = swapChain_->Present(1, 0);
     Check(result, "Present room canvas");
     return result != DXGI_STATUS_OCCLUDED;

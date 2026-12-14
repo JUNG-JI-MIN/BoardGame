@@ -5,10 +5,8 @@
 #include <wrl/client.h>
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 #include <numbers>
 #include <stdexcept>
-#include <string>
 
 using Microsoft::WRL::ComPtr;
 
@@ -19,25 +17,59 @@ void Check(HRESULT result, const char* operation)
 }
 }
 
-int EmojiWheel::Count() const
-{
-    return static_cast<int>(std::find(slots.begin(), slots.end(), 0) - slots.begin());
-}
-
 float EmojiWheel::Radius(float width, float height)
 {
     return std::min(164.f, std::min(width, height) * .29f);
 }
 
-void EmojiWheel::Point(float dx, float dy, float radius)
+void EmojiWheel::Open(POINT cursor, float width, float height, const EmojiSlots& equipped)
 {
-    const int count = Count();
-    if (!count || std::hypot(dx, dy) < radius * .30f) {
-        selected = -1;
+    slots = equipped;
+    origin = cursor;
+    active = true;
+    opened = Clock::now();
+    selected = -1;
+    radius = Radius(width, height);
+    constexpr float pi = std::numbers::pi_v<float>;
+    start = 0;
+    step = 2 * pi / slots.size();
+
+    // Near an edge, fan into the available space without moving the cursor.
+    const float x = static_cast<float>(cursor.x), y = static_cast<float>(cursor.y);
+    const float distance = std::min({x, width - x, y, height - y});
+    if (distance >= 132.f) {
+        radius = std::min(radius, distance / 1.4f);
         return;
     }
-    const float turns = std::atan2(dx, -dy) / (2 * std::numbers::pi_v<float>);
-    selected = (static_cast<int>(std::round(turns * count)) + count) % count;
+    const float margin = radius * 1.37f;
+    const bool side = std::min(x, width - x) < margin;
+    const bool end = std::min(y, height - y) < margin;
+    if (!side && !end) return;
+    const float inward = std::atan2(side ? (x < width/2 ? 1.f : -1.f) : 0.f,
+                                    end ? (y < height/2 ? -1.f : 1.f) : 0.f);
+    radius = std::min(std::min(width, height) * .48f, side && end ? 280.f : 202.f);
+    if (side != end) {
+        const float available = side ? std::min(y, height-y) : std::min(x, width-x);
+        radius = std::min(radius, available * .82f);
+    }
+    step = (side && end ? pi/2 : pi) / slots.size();
+    start = inward - 4 * step;
+}
+
+void EmojiWheel::Point(POINT cursor)
+{
+    const float dx = static_cast<float>(cursor.x - origin.x);
+    const float dy = static_cast<float>(cursor.y - origin.y);
+    selected = -1;
+    if (std::hypot(dx, dy) < radius * .30f) return;
+    const float direction = std::atan2(dx, -dy);
+    for (int i = 0; i < static_cast<int>(slots.size()); ++i) {
+        const float delta = std::remainder(direction - Angle(i), 2 * std::numbers::pi_v<float>);
+        if (std::abs(delta) <= step * .5f) {
+            if (slots[i]) selected = i;
+            break;
+        }
+    }
 }
 
 PngPixels LoadEmbeddedPng(int resourceId)
@@ -93,46 +125,4 @@ const PngPixels& EmojiPixels(int id)
     auto& image = images.at(id - 1);
     if (image.bytes.empty()) image = LoadEmbeddedPng(IDR_EMOJI_01 + id - 1);
     return image;
-}
-
-void DrawEmojiButton(const DRAWITEMSTRUCT& item, const EmojiSlots& slots)
-{
-    const int id = item.CtlID - IDC_EMOJI_FIRST + 1;
-    const auto it = std::find(slots.begin(), slots.end(), id);
-    const bool picked = it != slots.end();
-    const HDC dc = item.hDC;
-    RECT rect = item.rcItem;
-    const auto brush = static_cast<HBRUSH>(GetStockObject(DC_BRUSH));
-    SetDCBrushColor(dc, picked ? RGB(28, 122, 112) : RGB(209, 211, 213));
-    FillRect(dc, &rect, brush);
-    InflateRect(&rect, -2, -2);
-    SetDCBrushColor(dc, picked ? RGB(217, 245, 235) : RGB(255, 255, 255));
-    FillRect(dc, &rect, brush);
-    const auto& png = EmojiPixels(id);
-    BITMAPINFO info{};
-    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    info.bmiHeader.biWidth = png.width;
-    info.bmiHeader.biHeight = -static_cast<LONG>(png.height);
-    info.bmiHeader.biPlanes = 1;
-    info.bmiHeader.biBitCount = 32;
-    void* bits = nullptr;
-    HBITMAP bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
-    HDC source = CreateCompatibleDC(dc);
-    if (bitmap && source) {
-        std::memcpy(bits, png.bytes.data(), png.bytes.size());
-        const auto old = SelectObject(source, bitmap);
-        const int edge = rect.bottom - rect.top - 2;
-        AlphaBlend(dc, (rect.right + rect.left - edge) / 2, rect.top + 1, edge, edge,
-                   source, 0, 0, png.width, png.height, {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA});
-        SelectObject(source, old);
-    }
-    if (source) DeleteDC(source);
-    if (bitmap) DeleteObject(bitmap);
-    if (picked) {
-        const auto number = std::to_wstring(1 + (it - slots.begin()));
-        SetTextColor(dc, RGB(255, 255, 255));
-        SetBkColor(dc, RGB(28, 122, 112));
-        TextOutW(dc, 2, 2, number.c_str(), 1);
-    }
-    if (item.itemState & ODS_FOCUS) DrawFocusRect(dc, &rect);
 }

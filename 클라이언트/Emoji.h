@@ -15,9 +15,14 @@ struct EmojiWheel {
     int selected = -1;
     bool active = false;
 
-    int Count() const;
+    POINT origin{};
+    float radius = 0;
+    float start = 0;
+    float step = 0;
+    void Open(POINT cursor, float width, float height, const EmojiSlots& equipped);
+    float Angle(int slot) const { return start + slot * step; }
     static float Radius(float width, float height);
-    void Point(float dx, float dy, float radius);
+    void Point(POINT cursor);
 };
 
 struct PngPixels {
@@ -26,4 +31,3 @@ struct PngPixels {
 };
 PngPixels LoadEmbeddedPng(int resourceId);
 const PngPixels& EmojiPixels(int id);
-void DrawEmojiButton(const DRAWITEMSTRUCT& item, const EmojiSlots& slots);

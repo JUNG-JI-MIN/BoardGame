@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Scene.h"
-#include "Emoji.h"
+#include "SettingsPanel.h"
 
 #include <Windows.h>
 #include <array>
@@ -26,6 +26,7 @@ public:
         Clock::time_point started;
     };
     EmojiWheel wheel;
+    SettingsPanel settings;
     void React(lobby::S2C_Emoji emoji);
     const auto& Reactions() const { return reactions_; }
 

@@ -19,19 +19,17 @@ public:
     const std::string& Nickname() const { return nickname_; }
     bool ShowChatTimestamps() const { return showChatTimestamps_; }
     const EmojiSlots& Emojis() const { return emojis_; }
-    void ShowSettings(HWND owner);
+    int Volume() const { return volume_; }
+    void SetVolume(int value);
+    std::wstring Save(std::wstring nickname, int volume, bool timestamps, const EmojiSlots& slots);
     static std::optional<JoinTarget> ShowJoin(HWND owner, const JoinTarget& previous);
     void PlayClick();
 
 private:
-    static INT_PTR CALLBACK SettingsProc(HWND dialog, UINT message, WPARAM wParam, LPARAM lParam);
-    void SetVolume(int value);
-
     struct Audio;
     std::unique_ptr<Audio> audio_;
     std::string nickname_;
     int volume_ = 70;
     EmojiSlots emojis_{1,2,3,4,5,6,7,8,9};
-    EmojiSlots draft_{};
     bool showChatTimestamps_ = true;
 };

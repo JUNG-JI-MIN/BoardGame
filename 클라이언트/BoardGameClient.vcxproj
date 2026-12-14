@@ -27,7 +27,7 @@
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
-      <AdditionalDependencies>User32.lib;Gdi32.lib;Msimg32.lib;D3D11.lib;DXGI.lib;D3DCompiler.lib;D2D1.lib;DWrite.lib;Windowscodecs.lib;Ole32.lib;Advapi32.lib;Comctl32.lib;XAudio2.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>User32.lib;Gdi32.lib;D3D11.lib;DXGI.lib;D3DCompiler.lib;D2D1.lib;DWrite.lib;Windowscodecs.lib;Ole32.lib;Advapi32.lib;Comctl32.lib;XAudio2.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -35,6 +35,7 @@
     <ClCompile Include="ClientNetwork.cpp" />
     <ClCompile Include="ClientOptions.cpp" />
     <ClCompile Include="Emoji.cpp" />
+    <ClCompile Include="SettingsPanel.cpp" />
     <ClCompile Include="ChessScene.cpp" />
     <ClCompile Include="UnoScene.cpp" />
     <ClCompile Include="HalliGalliScene.cpp" />
@@ -58,6 +59,7 @@
     <ClInclude Include="ClientNetwork.h" />
     <ClInclude Include="ClientOptions.h" />
     <ClInclude Include="Emoji.h" />
+    <ClInclude Include="SettingsPanel.h" />
     <ClInclude Include="ChessScene.h" />
     <ClInclude Include="UnoScene.h" />
     <ClInclude Include="HalliGalliScene.h" />
