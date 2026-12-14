@@ -10,6 +10,10 @@ struct SettingsPanel {
     enum class Action { None, Apply, Cancel, Page };
     bool open = false;
     bool editing = false;
+    bool joining = false;
+    bool connecting = false;
+    static constexpr LONG JoinIpY = -60;
+    static constexpr LONG JoinCodeY = 0;
     bool timestamps = true;
     int volume = 0;
     EmojiSlots slots{};

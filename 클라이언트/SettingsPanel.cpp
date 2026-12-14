@@ -61,9 +61,10 @@ SettingsPanel::Action SettingsPanel::Input(UINT message, POINT position)
     const auto p = pointer;
     if (message == WM_LBUTTONDOWN) {
         error.clear();
-        const float x = editing ? 320.f : 134.f, y = editing ? 207.f : 151.f;
+        const float x = editing ? 320.f : 134.f, y = editing ? 207.f : joining ? 103.f : 151.f;
         if (Within(p, x, y, 108, 40)) return Back(true);
         if (Within(p, x - 122, y, 108, 40)) return Back(false);
+        if (joining) return Action::None;
         if (editing) {
             const int slot = SlotAt(p);
             if (slot >= 0 && slots[slot]) {
@@ -119,15 +120,25 @@ void SettingsPanel::Draw(ID2D1RenderTarget& canvas, ID2D1SolidColorBrush* brush,
     };
     const auto size = canvas.GetSize();
     box(0,0,size.width+2,size.height+2,0,0x090706,.65f);
-    const float w = editing ? 810.f : 444.f, h = editing ? 496.f : 400.f;
+    const float w = editing ? 810.f : 444.f, h = editing ? 496.f : joining ? 310.f : 400.f;
     box(0,6,w+8,h+8,24,0x090604,.35f);
     box(0,0,w,h,20,0x655041);
     box(0,0,w-2,h-2,19,base);
-    const float x = editing ? 320.f : 134.f, y = editing ? 207.f : 151.f;
+    const float x = editing ? 320.f : 134.f, y = editing ? 207.f : joining ? 103.f : 151.f;
     box(x-122,y,108,40,10,Within(pointer,x-122,y,108,40) ? 0x584638 : soft);
     label(L"취소",x-122,y,cream);
-    box(x,y,108,40,10,Within(pointer,x,y,108,40) ? 0xFFD498 : gold);
-    label(editing ? L"완료" : L"적용",x,y,base);
+    box(x,y,108,40,10,connecting ? soft : Within(pointer,x,y,108,40) ? 0xFFD498 : gold);
+    label(editing ? L"완료" : joining ? L"참가" : L"적용",x,y,connecting ? cream : base);
+    if (joining) {
+        label(L"참가하기",0,-116,cream,true);
+        label(L"방장 IP",-150,JoinIpY,cream);
+        label(L"방 코드",-150,JoinCodeY,cream);
+        box(57,JoinIpY,262,38,8,0x302A26);
+        box(57,JoinCodeY,262,38,8,0x302A26);
+        if (connecting) label(L"연결 중…",0,51,gold);
+        else if (!error.empty()) label(error,0,51,0xFFA894);
+        return;
+    }
     if (!editing) {
         label(L"설정",0,-156,cream,true);
         label(L"닉네임",-156,-96,cream);

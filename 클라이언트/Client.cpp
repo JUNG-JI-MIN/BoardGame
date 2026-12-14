@@ -166,6 +166,13 @@ public:
                     SettingsAction(room_.settings.Back(message.wParam == VK_RETURN));
                 return true;
             }
+            if (room_.settings.joining) {
+                if (message.wParam == VK_TAB && !busy_) {
+                    SetFocus(message.hwnd == joinIp_ ? joinCode_ : joinIp_);
+                    return true;
+                }
+                return message.hwnd != joinIp_ && message.hwnd != joinCode_;
+            }
             return message.hwnd != nickname_;
         }
         if (room_.wheel.active) {
@@ -394,6 +401,15 @@ private:
             0, 0, 1, 1, window_, nullptr, GetModuleHandleW(nullptr), nullptr);
         SendMessageW(nickname_, WM_SETFONT, reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)), TRUE);
         SendMessageW(nickname_, EM_SETLIMITTEXT, lobby::MaxNameBytes, 0);
+        const auto makeJoinEdit = [&](DWORD style, int limit) {
+            const HWND edit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_CLIPSIBLINGS | ES_AUTOHSCROLL | style,
+                0, 0, 1, 1, window_, nullptr, GetModuleHandleW(nullptr), nullptr);
+            SendMessageW(edit, WM_SETFONT, reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)), FALSE);
+            SendMessageW(edit, EM_SETLIMITTEXT, limit, 0);
+            return edit;
+        };
+        joinIp_ = makeJoinEdit(0, INET_ADDRSTRLEN - 1);
+        joinCode_ = makeJoinEdit(ES_NUMBER, 6);
         AddControl(CreateRoom, L"BUTTON", L"새 게임", BS_OWNERDRAW);
         AddControl(JoinRoom, L"BUTTON", L"참가하기", BS_OWNERDRAW);
         AddControl(Settings, L"BUTTON", L"설정", BS_OWNERDRAW);
@@ -413,7 +429,7 @@ private:
         AddControl(PromoteBishop, L"BUTTON", L"비숍", BS_OWNERDRAW);
         AddControl(PromoteKnight, L"BUTTON", L"나이트", BS_OWNERDRAW);
         AddControl(FieldOverview, L"BUTTON", L"필드 전체 보기", BS_OWNERDRAW);
-        if (!viewport_ || !nickname_ || !menuStatus_ || !fieldBrush_ ||
+        if (!viewport_ || !nickname_ || !joinIp_ || !joinCode_ || !menuStatus_ || !fieldBrush_ ||
             !std::all_of(controls_.begin(), controls_.end(), [](HWND control) { return control; })) {
             return false;
         }
@@ -452,7 +468,7 @@ private:
         const LONG split = inRoom && !panel.open ? LobbyView::Split(area) : area.right;
         SetWindowPos(viewport_, HWND_BOTTOM, 0, 0, split, area.bottom, SWP_NOACTIVATE);
         if (panel.open) {
-            PositionNickname();
+            PositionPanelInputs();
         } else if (!inRoom) {
             const LONG menuLeft = area.right * 8 / 100;
             const LONG menuWidth = std::clamp(area.right / 5, 180L, 252L);
@@ -492,11 +508,18 @@ private:
         }
     }
 
-    void PositionNickname()
+    void PositionPanelInputs()
     {
         const auto& panel = room_.settings;
         SetWindowPos(nickname_, HWND_TOP, panel.center.x - 64, panel.center.y - 105, 242, 19,
-                     SWP_NOACTIVATE | (panel.open && !panel.editing ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
+                     SWP_NOACTIVATE | (panel.open && !panel.editing && !panel.joining ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
+        const UINT joinVisibility = SWP_NOACTIVATE | (panel.joining ? SWP_SHOWWINDOW : SWP_HIDEWINDOW);
+        SetWindowPos(joinIp_, HWND_TOP, panel.center.x - 64, panel.center.y + SettingsPanel::JoinIpY - 9,
+                     242, 19, joinVisibility);
+        SetWindowPos(joinCode_, HWND_TOP, panel.center.x - 64, panel.center.y + SettingsPanel::JoinCodeY - 9,
+                     242, 19, joinVisibility);
+        EnableWindow(joinIp_, !panel.connecting);
+        EnableWindow(joinCode_, !panel.connecting);
     }
 
     void UpdateControls() const
@@ -592,6 +615,15 @@ private:
             return;
         }
         FinishWheel(false);
+        if (room_.settings.joining) {
+            busy_ = false;
+            room_.settings.connecting = false;
+            room_.settings.error = std::move(status);
+            PositionPanelInputs();
+            SetFocus(joinCode_);
+            frameDirty_ = true;
+            return;
+        }
         if (room_.settings.open) SettingsAction(SettingsPanel::Action::Cancel);
         room_.Reset();
         scene_ = std::make_unique<MainMenuScene>();
@@ -650,11 +682,22 @@ private:
         if (action == Action::None) return;
         if (GetCapture() == viewport_) ReleaseCapture();
         if (action == Action::Page) {
-            PositionNickname();
+            PositionPanelInputs();
             options_.PlayClick();
             return;
         }
-        if (action == Action::Apply) {
+        if (panel.joining) {
+            if (action == Action::Apply) {
+                SubmitJoin();
+                return;
+            }
+            if (panel.connecting) {
+                network_.Close();
+                busy_ = false;
+                status_.clear();
+                SetWindowTextW(menuStatus_, L"");
+            }
+        } else if (action == Action::Apply) {
             const bool previous = options_.ShowChatTimestamps();
             panel.error = options_.Save(GetInput(nickname_), panel.volume, panel.timestamps, panel.slots);
             if (!panel.error.empty()) {
@@ -666,11 +709,38 @@ private:
             options_.SetVolume(options_.Volume());
         }
         panel = {};
-        PositionNickname();
+        PositionPanelInputs();
         UpdateControls();
         LayoutControls();
         SetFocus(room_.Room() ? viewport_ : Control(CreateRoom));
         InvalidateRect(window_, nullptr, FALSE);
+    }
+
+    void SubmitJoin()
+    {
+        auto& panel = room_.settings;
+        if (busy_) return;
+        auto address = ToUtf8(Trim(GetInput(joinIp_)));
+        in_addr ipv4{};
+        if (InetPtonA(AF_INET, address.c_str(), &ipv4) != 1) {
+            panel.error = L"방장 IP를 확인하세요.";
+            SetFocus(joinIp_);
+            return;
+        }
+        const auto codeInput = GetInput(joinCode_);
+        const auto code = Trim(codeInput);
+        if (code.size() != 6 || code.front() == L'0' ||
+            !std::all_of(code.begin(), code.end(), [](wchar_t digit) { return digit >= L'0' && digit <= L'9'; })) {
+            panel.error = L"방 코드 6자리를 입력하세요.";
+            SetFocus(joinCode_);
+            return;
+        }
+        lastJoin_ = {std::move(address), static_cast<lobby::RoomCode>(std::stoul(std::wstring(code)))};
+        panel.error.clear();
+        panel.connecting = true;
+        SetFocus(viewport_);
+        PositionPanelInputs();
+        OpenRoom(false, lastJoin_.address, lobby::C2S_JoinRoom{lastJoin_.code, options_.Nickname()});
     }
 
     void HandleButton(int id)
@@ -698,11 +768,18 @@ private:
             }
             break;
         case JoinRoom:
-            if (!busy_) {
-                if (const auto target = ClientOptions::ShowJoin(window_, lastJoin_); target && IsWindow(window_)) {
-                    lastJoin_ = *target;
-                    OpenRoom(false, target->address, lobby::C2S_JoinRoom{target->code, options_.Nickname()});
-                }
+            if (!busy_ && renderer_) {
+                auto& panel = room_.settings;
+                panel = {};
+                panel.open = true;
+                panel.joining = true;
+                SetWindowTextW(joinIp_, ToWide(lastJoin_.address).c_str());
+                SetWindowTextW(joinCode_, lastJoin_.code ? std::to_wstring(lastJoin_.code).c_str() : L"");
+                UpdateControls();
+                LayoutControls();
+                SetFocus(joinIp_);
+                SendMessageW(joinIp_, EM_SETSEL, 0, -1);
+                frameDirty_ = true;
             }
             break;
         case Settings:
@@ -892,8 +969,9 @@ private:
     {
         for (auto& event : network_.TakeEvents()) {
             if (auto* error = std::get_if<std::string>(&event)) {
-                ResetRoom((room_.Room() ? L"연결이 끊겨 방이 닫혔습니다. " : L"서버 연결이 종료되었습니다. ") +
-                          ToWide(*error));
+                if (room_.settings.joining) ResetRoom(L"연결할 수 없습니다. 방장 IP를 확인하세요.");
+                else ResetRoom((room_.Room() ? L"연결이 끊겨 방이 닫혔습니다. " : L"서버 연결이 종료되었습니다. ") +
+                               ToWide(*error));
                 return;
             }
             const bool keepReading = std::visit([this](auto& packet) { return Apply(packet); },
@@ -922,6 +1000,10 @@ private:
         }
         scene_->ApplyRoomState(*room_.Room());
         if (entering) {
+            if (room_.settings.joining) {
+                room_.settings = {};
+                PositionPanelInputs();
+            }
             busy_ = false;
             SetWindowTextW(Control(LeaveRoom), hostedServer_ ? L"방 닫기" : L"방 나가기");
             UpdateControls();
@@ -1106,6 +1188,8 @@ private:
     std::optional<lobby::RoomSettings> pendingSettings_;
     std::optional<std::chrono::steady_clock::time_point> lastFrame_;
     HWND nickname_ = nullptr;
+    HWND joinIp_ = nullptr;
+    HWND joinCode_ = nullptr;
     bool frameDirty_ = true;
     std::wstring status_;
 };

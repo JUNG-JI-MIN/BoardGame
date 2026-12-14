@@ -3,7 +3,6 @@
 #include "ClientNetwork.h"
 #include "Emoji.h"
 
-#include <optional>
 #include <memory>
 
 struct JoinTarget {
@@ -22,7 +21,6 @@ public:
     int Volume() const { return volume_; }
     void SetVolume(int value);
     std::wstring Save(std::wstring nickname, int volume, bool timestamps, const EmojiSlots& slots);
-    static std::optional<JoinTarget> ShowJoin(HWND owner, const JoinTarget& previous);
     void PlayClick();
 
 private:

@@ -1,6 +1,5 @@
 #include "ClientOptions.h"
 #include "LobbyScene.h"
-#include "RoomResources.h"
 
 #include <commctrl.h>
 #include <wrl/client.h>
@@ -37,61 +36,6 @@ bool ValidNickname(std::string_view name)
            std::none_of(name.begin(), name.end(), [](unsigned char byte) { return byte < 0x20 || byte == 0x7f; });
 }
 
-std::wstring ReadEdit(HWND dialog, int id)
-{
-    wchar_t buffer[128]{};
-    GetDlgItemTextW(dialog, id, buffer, ARRAYSIZE(buffer));
-    const std::wstring_view text(buffer);
-    const auto first = text.find_first_not_of(L" \t");
-    if (first == std::wstring_view::npos) {
-        return {};
-    }
-    return std::wstring(text.substr(first, text.find_last_not_of(L" \t") - first + 1));
-}
-
-INT_PTR CALLBACK JoinProc(HWND dialog, UINT message, WPARAM wParam, LPARAM lParam)
-{
-    if (message == WM_INITDIALOG) {
-        auto& target = *reinterpret_cast<JoinTarget*>(lParam);
-        SetWindowLongPtrW(dialog, DWLP_USER, lParam);
-        SendDlgItemMessageW(dialog, IDC_JOIN_IP, EM_SETLIMITTEXT, INET_ADDRSTRLEN - 1, 0);
-        SendDlgItemMessageW(dialog, IDC_JOIN_CODE, EM_SETLIMITTEXT, 6, 0);
-        SetDlgItemTextW(dialog, IDC_JOIN_IP, ToWide(target.address).c_str());
-        if (target.code != 0) {
-            SetDlgItemInt(dialog, IDC_JOIN_CODE, target.code, FALSE);
-        }
-        return TRUE;
-    }
-    if (message != WM_COMMAND) {
-        return FALSE;
-    }
-    if (LOWORD(wParam) == IDCANCEL) {
-        EndDialog(dialog, IDCANCEL);
-        return TRUE;
-    }
-    if (LOWORD(wParam) != IDOK) {
-        return FALSE;
-    }
-
-    auto address = ToUtf8(ReadEdit(dialog, IDC_JOIN_IP));
-    in_addr ipv4{};
-    if (InetPtonA(AF_INET, address.c_str(), &ipv4) != 1) {
-        SetDlgItemTextW(dialog, IDC_DIALOG_STATUS, L"방장의 IPv4 주소를 입력해 주세요.");
-        SetFocus(GetDlgItem(dialog, IDC_JOIN_IP));
-        return TRUE;
-    }
-    const auto code = ReadEdit(dialog, IDC_JOIN_CODE);
-    if (code.size() != 6 || code.front() == L'0' || !std::all_of(code.begin(), code.end(),
-            [](wchar_t digit) { return digit >= L'0' && digit <= L'9'; })) {
-        SetDlgItemTextW(dialog, IDC_DIALOG_STATUS, L"방 코드 6자리를 입력해 주세요.");
-        SetFocus(GetDlgItem(dialog, IDC_JOIN_CODE));
-        return TRUE;
-    }
-    auto& target = *reinterpret_cast<JoinTarget*>(GetWindowLongPtrW(dialog, DWLP_USER));
-    target = {std::move(address), static_cast<lobby::RoomCode>(std::stoul(code))};
-    EndDialog(dialog, IDOK);
-    return TRUE;
-}
 }
 
 struct ClientOptions::Audio {
@@ -175,16 +119,6 @@ void ClientOptions::PlayClick()
     buffer.AudioBytes = static_cast<UINT32>(audio_->click.size() * sizeof(short));
     buffer.pAudioData = reinterpret_cast<const BYTE*>(audio_->click.data());
     audio_->source->SubmitSourceBuffer(&buffer);
-}
-
-std::optional<JoinTarget> ClientOptions::ShowJoin(HWND owner, const JoinTarget& previous)
-{
-    JoinTarget target = previous;
-    if (DialogBoxParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_JOIN_ROOM), owner, JoinProc,
-                        reinterpret_cast<LPARAM>(&target)) == IDOK) {
-        return target;
-    }
-    return std::nullopt;
 }
 
 std::wstring ClientOptions::Save(std::wstring nickname, int volume, bool timestamps, const EmojiSlots& slots)
